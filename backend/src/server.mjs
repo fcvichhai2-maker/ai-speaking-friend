@@ -11,6 +11,21 @@ import {
   getMissionById,
   ROLEPLAY_MISSIONS,
 } from "./dailyLessons.mjs";
+import { getLessonBookById, listLessonBooks } from "./lessonBooks.mjs";
+import {
+  getAllVocab100Words,
+  getVocab100LessonById,
+  listVocab100Lessons,
+} from "./vocab100Lessons.mjs";
+import {
+  getBookPhraseCount,
+  getBookPhrasesPage,
+  getTotalPhraseBankCount,
+} from "./phraseBankEngine.mjs";
+import {
+  BUSINESS_QUICK_TEMPLATES,
+  translateBusinessMessage,
+} from "./businessTranslator.mjs";
 
 function loadEnvFile(envPath = resolve(process.cwd(), ".env")) {
   try {
@@ -129,8 +144,225 @@ export function createAppServer({
         return sendJson(res, 200, getListeningQuiz(topicId));
       }
 
+      if (method === "GET" && url.pathname === "/api/business-templates") {
+        return sendJson(res, 200, { templates: BUSINESS_QUICK_TEMPLATES });
+      }
+
+      if (method === "POST" && url.pathname === "/api/business-translate") {
+        const body = await readJsonBody(req);
+        const text = String(body.text || "").trim();
+        const tone = String(body.tone || "wechat_chat").trim();
+        const platform = body.platform === "telegram" ? "telegram" : "wechat";
+        if (!text) {
+          return sendJson(res, 400, { error: "text is required." });
+        }
+        if (text.length > 1500) {
+          return sendJson(res, 400, { error: "text exceeds maximum length of 1500 characters." });
+        }
+        const translation = await translateBusinessMessage({
+          text,
+          tone,
+          platform,
+          apiKey,
+          model,
+          groqApiKey,
+          openRouterApiKey,
+          fetchImpl,
+        });
+        return sendJson(res, 200, { translation });
+      }
+
       if (method === "GET" && url.pathname === "/api/missions") {
         return sendJson(res, 200, { missions: ROLEPLAY_MISSIONS });
+      }
+
+      if (method === "GET" && url.pathname === "/api/books") {
+        const level = (url.searchParams.get("level") || "").trim().slice(0, 16);
+        const category = (url.searchParams.get("category") || "").trim().slice(0, 40);
+        const q = (url.searchParams.get("q") || "").trim().slice(0, 80);
+        const userId = (url.searchParams.get("userId") || "default").trim().slice(0, 64);
+        const profile = await store.getOrCreateProfile(userId);
+        const progressMap = profile.lessonProgress || {};
+        const books = listLessonBooks({ level, category, q }).map((b) => {
+          const prog = progressMap[b.id] || { practicedLines: [], completed: false, bestScore: 0 };
+          return {
+            ...b,
+            phraseBankCount: getBookPhraseCount(b.id),
+            completed: Boolean(prog.completed),
+            practicedCount: Array.isArray(prog.practicedLines) ? prog.practicedLines.length : 0,
+            bestScore: Number(prog.bestScore) || 0,
+          };
+        });
+        return sendJson(res, 200, {
+          books,
+          totalBooks: books.length,
+          totalPhraseBankCount: getTotalPhraseBankCount(),
+          completedCount: (profile.completedLessonIds || []).length,
+        });
+      }
+
+      if (method === "GET" && /^\/api\/books\/[^/]+\/phrases$/.test(url.pathname)) {
+        const bookId = decodeURIComponent(url.pathname.split("/")[3] || "").trim();
+        const book = getLessonBookById(bookId);
+        if (!book) {
+          return sendJson(res, 404, { error: "Lesson book not found." });
+        }
+        const page = Number(url.searchParams.get("page") || 1);
+        const limit = Number(url.searchParams.get("limit") || 20);
+        const q = (url.searchParams.get("q") || "").trim().slice(0, 80);
+        const random = url.searchParams.get("random") === "true";
+        const result = getBookPhrasesPage(book.id, { page, limit, q, random });
+        return sendJson(res, 200, result);
+      }
+
+      if (method === "GET" && (url.pathname === "/api/book" || url.pathname.startsWith("/api/books/"))) {
+        const bookId =
+          url.pathname.startsWith("/api/books/")
+            ? decodeURIComponent(url.pathname.slice("/api/books/".length)).trim()
+            : (url.searchParams.get("id") || "").trim();
+        const book = getLessonBookById(bookId);
+        if (!book) {
+          return sendJson(res, 404, { error: "Lesson book not found." });
+        }
+        const userId = (url.searchParams.get("userId") || "default").trim().slice(0, 64);
+        const profile = await store.getOrCreateProfile(userId);
+        const progress = (profile.lessonProgress || {})[book.id] || {
+          practicedLines: [],
+          completed: false,
+          bestScore: 0,
+        };
+        const linkedMission = getMissionById(book.linkedMissionId);
+        const phraseBankCount = getBookPhraseCount(book.id);
+        return sendJson(res, 200, { book: { ...book, phraseBankCount }, progress, linkedMission });
+      }
+
+      if (method === "POST" && url.pathname === "/api/lesson-progress") {
+        const body = await readJsonBody(req);
+        const userId = String(body.userId || "default").trim().slice(0, 64);
+        const bookId = String(body.bookId || "").trim();
+        if (!bookId || !getLessonBookById(bookId)) {
+          return sendJson(res, 400, { error: "Valid bookId is required." });
+        }
+        const profile = await store.recordLessonProgress(userId, {
+          bookId,
+          lineIndex: typeof body.lineIndex === "number" ? body.lineIndex : null,
+          score: typeof body.score === "number" ? body.score : 0,
+          completed: Boolean(body.completed),
+        });
+        return sendJson(res, 200, {
+          profile,
+          progress: profile.lessonProgress[bookId],
+        });
+      }
+
+      if (method === "GET" && url.pathname === "/api/vocab-lessons") {
+        const userId = (url.searchParams.get("userId") || "default").trim().slice(0, 64);
+        const profile = await store.getOrCreateProfile(userId);
+        const reviewMap = profile.wordReviews || {};
+        const today = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        const lessons = listVocab100Lessons().map((l) => {
+          const full = getVocab100LessonById(l.id);
+          let learnedCount = 0;
+          let masteredCount = 0;
+          let dueCount = 0;
+          for (const w of full.words) {
+            const r = reviewMap[w.id];
+            if (r) {
+              learnedCount += 1;
+              if (r.mastered) masteredCount += 1;
+              if (!r.nextReviewDate || r.nextReviewDate <= today) dueCount += 1;
+            }
+          }
+          return { ...l, learnedCount, masteredCount, dueCount };
+        });
+        return sendJson(res, 200, { lessons });
+      }
+
+      if (method === "GET" && url.pathname.startsWith("/api/vocab-lessons/")) {
+        const lessonId = decodeURIComponent(url.pathname.slice("/api/vocab-lessons/".length)).trim();
+        const lesson = getVocab100LessonById(lessonId);
+        if (!lesson) {
+          return sendJson(res, 404, { error: "Vocab 100 lesson not found." });
+        }
+        const userId = (url.searchParams.get("userId") || "default").trim().slice(0, 64);
+        const profile = await store.getOrCreateProfile(userId);
+        const reviewMap = profile.wordReviews || {};
+        const today = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        const words = lesson.words.map((w) => {
+          const r = reviewMap[w.id];
+          return {
+            ...w,
+            box: r?.box || 0,
+            mastered: Boolean(r?.mastered),
+            due: r ? !r.nextReviewDate || r.nextReviewDate <= today : false,
+            lastScore: r?.lastScore || 0,
+            reviewCount: r?.reviewCount || 0,
+            nextReviewDate: r?.nextReviewDate || "",
+          };
+        });
+        return sendJson(res, 200, {
+          lesson: {
+            id: lesson.id,
+            lessonNumber: lesson.lessonNumber,
+            level: lesson.level,
+            icon: lesson.icon,
+            titleEn: lesson.titleEn,
+            titleKm: lesson.titleKm,
+            subtitleKm: lesson.subtitleKm,
+            totalWords: words.length,
+          },
+          words,
+        });
+      }
+
+      if (method === "GET" && url.pathname === "/api/review-queue") {
+        const userId = (url.searchParams.get("userId") || "default").trim().slice(0, 64);
+        const summary = await store.getDueWordReviews(userId);
+        let queue = summary.due;
+        let isStarterBatch = false;
+        if (queue.length === 0) {
+          // Recommend up to 10 unlearned words from the 100-word lessons so daily review is always actionable
+          const profile = await store.getOrCreateProfile(userId);
+          const reviewedIds = new Set(Object.keys(profile.wordReviews || {}));
+          const unlearned = getAllVocab100Words().filter((w) => !reviewedIds.has(w.id)).slice(0, 10);
+          queue = unlearned.map((w) => ({
+            wordId: w.id,
+            english: w.english,
+            khmer: w.khmer,
+            ipa: w.ipa,
+            pronunciationHint: w.pronunciationHint,
+            exampleEn: w.exampleEn,
+            box: 0,
+            mastered: false,
+          }));
+          isStarterBatch = true;
+        }
+        return sendJson(res, 200, {
+          ...summary,
+          queue,
+          isStarterBatch,
+        });
+      }
+
+      if (method === "POST" && url.pathname === "/api/vocab-review") {
+        const body = await readJsonBody(req);
+        const userId = String(body.userId || "default").trim().slice(0, 64);
+        const wordId = String(body.wordId || "").trim();
+        const english = String(body.english || "").trim();
+        if (!wordId || !english) {
+          return sendJson(res, 400, { error: "wordId and english are required." });
+        }
+        const { profile, review } = await store.recordWordReview(userId, {
+          wordId,
+          english,
+          khmer: body.khmer,
+          ipa: body.ipa,
+          pronunciationHint: body.pronunciationHint,
+          exampleEn: body.exampleEn,
+          rating: body.rating === "again" || body.rating === "easy" ? body.rating : "good",
+          score: typeof body.score === "number" ? body.score : null,
+        });
+        return sendJson(res, 200, { review, profile });
       }
 
       if (method === "GET" && url.pathname === "/api/saved-words") {

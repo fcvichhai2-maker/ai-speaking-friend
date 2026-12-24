@@ -3,24 +3,29 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AI Speaking Friend — English & Khmer</title>
+  <title>AI Speaking Friend — Lesson Books & Bilingual Tutor</title>
   <style>
     :root {
-      --bg: #f4f6fb;
-      --card: #ffffff;
-      --text: #1b2430;
-      --muted: #5f6b7a;
-      --primary: #2563eb;
-      --primary-soft: #e0ebff;
-      --danger: #dc2626;
-      --border: #e5e9f2;
-      --success: #16a34a;
+      --bg: #080b12;
+      --surface: #111622;
+      --card: #171e2e;
+      --card-hover: #1e273b;
+      --border: #263147;
+      --text: #f3f6fc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-soft: rgba(59, 130, 246, 0.16);
+      --cyan: #06b6d4;
+      --emerald: #10b981;
+      --purple: #8b5cf6;
+      --amber: #f59e0b;
+      --danger: #ef4444;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: "Noto Sans Khmer", "Segoe UI", system-ui, sans-serif;
-      background: var(--bg);
+      background: radial-gradient(circle at top, #131b2e 0%, var(--bg) 55%);
       color: var(--text);
       display: flex;
       justify-content: center;
@@ -28,127 +33,380 @@
     }
     .app {
       width: 100%;
-      max-width: 720px;
+      max-width: 820px;
+      height: 100vh;
       display: flex;
       flex-direction: column;
-      height: 100vh;
-      background: var(--card);
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      position: relative;
     }
     header {
-      padding: 14px 18px;
+      padding: 12px 16px;
       border-bottom: 1px solid var(--border);
+      background: rgba(17, 22, 34, 0.92);
+      backdrop-filter: blur(12px);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
     }
-    header h1 { margin: 0; font-size: 18px; }
-    .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .brand h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.2px;
+      background: linear-gradient(90deg, #60a5fa, #34d399);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand .sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
     .chip {
       border: 1px solid var(--border);
-      background: var(--primary-soft);
-      color: var(--primary);
-      padding: 7px 12px;
+      background: var(--card);
+      color: var(--text);
+      padding: 6px 11px;
       border-radius: 999px;
       font-weight: 600;
       font-size: 12px;
       cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .chip:hover { background: var(--card-hover); border-color: var(--primary); }
+    .chip.active {
+      background: var(--primary-soft);
+      color: #93c5fd;
+      border-color: var(--primary);
     }
     .status-bar {
-      padding: 8px 18px;
+      padding: 7px 16px;
       font-size: 12px;
       color: var(--muted);
       border-bottom: 1px solid var(--border);
-      background: #fafbfe;
+      background: #0d121d;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
     }
-    .status-bar.error { background: #fef2f2; color: var(--danger); }
-    main {
+    .status-bar.error { background: rgba(239, 68, 68, 0.15); color: #fca5a5; }
+    .status-bar.success { background: rgba(16, 185, 129, 0.15); color: #6ee7b7; }
+
+    .view-container {
       flex: 1;
       overflow-y: auto;
-      padding: 16px;
+      padding: 14px 16px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .hidden { display: none !important; }
+
+    /* Cards & Stats */
+    .stats-hero {
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.18), rgba(139, 92, 246, 0.16));
+      border: 1px solid rgba(96, 165, 250, 0.3);
+      border-radius: 16px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    .stat-box {
+      background: rgba(8, 11, 18, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 10px;
+      text-align: center;
+    }
+    .stat-val { font-size: 16px; font-weight: 800; color: var(--text); }
+    .stat-lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .progress-track {
+      height: 8px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--primary), var(--emerald));
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+
+    /* Search & Filter */
+    .filter-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .search-input {
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 14px;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--primary); }
+    .pill-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+
+    /* Book Grid */
+    .book-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 12px;
+    }
+    .book-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      position: relative;
+      overflow: hidden;
+    }
+    .book-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--primary);
+      background: var(--card-hover);
+    }
+    .book-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .book-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.2);
+      color: #93c5fd;
+    }
+    .badge.done {
+      background: rgba(16, 185, 129, 0.2);
+      color: #6ee7b7;
+    }
+    .book-title-en { font-size: 15px; font-weight: 700; line-height: 1.3; }
+    .book-title-km { font-size: 13px; color: #cbd5e1; }
+    .book-sub { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+    .book-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: auto;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    /* Book Reader */
+    .reader-header {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .reader-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 8px 13px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: opacity 0.15s;
+    }
+    .btn:hover { opacity: 0.92; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-emerald { background: var(--emerald); color: #052e16; }
+    .btn-purple { background: var(--purple); color: #fff; }
+    .btn-amber { background: var(--amber); color: #1f1300; }
+    .btn-ghost { background: rgba(255, 255, 255, 0.07); color: var(--text); border: 1px solid var(--border); }
+    .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+
+    .dialogue-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .d-line {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      max-width: 92%;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .d-line.speaker-a { align-self: flex-start; border-left: 3px solid var(--cyan); }
+    .d-line.speaker-b { align-self: flex-end; border-right: 3px solid var(--purple); background: #1a1d31; }
+    .d-line.playing { border-color: var(--amber); box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25); }
+    .d-line.practiced { border-color: var(--emerald); }
+    .d-speaker { font-size: 11px; font-weight: 700; color: var(--cyan); margin-bottom: 4px; display: flex; justify-content: space-between; }
+    .d-line.speaker-b .d-speaker { color: #c4b5fd; }
+    .d-en { font-size: 15px; font-weight: 700; color: var(--text); }
+    .d-km { font-size: 13.5px; color: #cbd5e1; margin-top: 3px; }
+    .d-pron { font-size: 12px; color: #fcd34d; margin-top: 3px; }
+    .d-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .d-feedback {
+      margin-top: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+    }
+    .d-feedback.retry {
+      background: rgba(245, 158, 11, 0.15);
+      color: #fde68a;
+    }
+
+    .section-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .section-title {
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .vocab-item {
+      background: rgba(8, 11, 18, 0.45);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Chat */
+    .chat-list {
       display: flex;
       flex-direction: column;
       gap: 12px;
+      flex: 1;
     }
     .msg {
-      max-width: 82%;
+      max-width: 85%;
       padding: 12px 14px;
       border-radius: 16px;
       line-height: 1.5;
-      font-size: 15px;
+      font-size: 14.5px;
       white-space: pre-wrap;
     }
     .msg.user {
       align-self: flex-end;
-      background: var(--primary);
+      background: #1d4ed8;
       color: #fff;
       border-bottom-right-radius: 4px;
     }
     .msg.ai {
       align-self: flex-start;
-      background: #f1f4f9;
+      background: var(--card);
+      border: 1px solid var(--border);
       color: var(--text);
       border-bottom-left-radius: 4px;
     }
     .correction {
       margin-top: 10px;
       padding-top: 10px;
-      border-top: 1px solid #d9e0ec;
-      font-size: 13.5px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
     }
-    .correct-sentence {
-      color: var(--success);
-      font-weight: 700;
-      margin: 4px 0;
+    .correct-sentence { color: #6ee7b7; font-weight: 700; margin: 4px 0; }
+    .mission-banner {
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.22), rgba(59, 130, 246, 0.16));
+      border: 1px solid rgba(139, 92, 246, 0.45);
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-size: 12.5px;
     }
-    .repeat-btn {
-      margin-top: 6px;
-      border: none;
-      background: #e8f0fe;
-      color: var(--primary);
-      padding: 6px 10px;
-      border-radius: 8px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    footer {
-      padding: 12px 14px;
+    .chat-composer {
+      padding: 10px 14px;
       border-top: 1px solid var(--border);
       display: flex;
       align-items: center;
       gap: 8px;
-      background: #fff;
+      background: #0d121d;
     }
-    input[type="text"] {
+    .chat-composer input {
       flex: 1;
+      background: var(--card);
       border: 1px solid var(--border);
+      color: var(--text);
       border-radius: 999px;
-      padding: 11px 16px;
+      padding: 10px 15px;
       font-size: 14px;
       outline: none;
     }
-    input[type="text"]:focus { border-color: var(--primary); }
-    .btn {
-      border: none;
-      border-radius: 999px;
-      padding: 11px 16px;
-      font-weight: 600;
-      cursor: pointer;
-      font-size: 14px;
-    }
-    .btn-send { background: #e8ecf4; color: var(--text); }
     .btn-mic {
-      width: 50px;
-      height: 50px;
+      width: 44px;
+      height: 44px;
       border-radius: 50%;
       background: var(--primary);
       color: #fff;
-      font-size: 20px;
+      font-size: 18px;
+      border: none;
+      cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -159,49 +417,289 @@
       animation: pulse 1.2s infinite;
     }
     @keyframes pulse {
-      0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45); }
-      70% { box-shadow: 0 0 0 12px rgba(220, 38, 38, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+      0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+      70% { box-shadow: 0 0 0 12px rgba(239, 68, 68, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
     }
+
+    /* Bottom Navigation */
+    nav.bottom-nav {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      border-top: 1px solid var(--border);
+      background: #0b0f19;
+      padding: 6px 4px 8px;
+    }
+    .nav-item {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 6px 4px;
+      border-radius: 12px;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .nav-item .nav-icon { font-size: 19px; }
+    .nav-item.active {
+      color: #60a5fa;
+      background: rgba(59, 130, 246, 0.12);
+    }
+
+    /* Flashcard Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .flashcard-modal {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .flashcard-box {
+      min-height: 210px;
+      background: linear-gradient(135deg, #1b253b, #151c2e);
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      border-radius: 16px;
+      padding: 22px 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      cursor: pointer;
+      gap: 8px;
+      user-select: none;
+    }
+    .flashcard-main { font-size: 20px; font-weight: 800; color: var(--text); }
+    .flashcard-sub { font-size: 14px; color: #fcd34d; }
+    .flashcard-hint { font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+
+    /* Quiz options */
+    .quiz-opt {
+      width: 100%;
+      text-align: left;
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(8, 11, 18, 0.5);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .quiz-opt.correct { background: rgba(16, 185, 129, 0.22); border-color: var(--emerald); color: #6ee7b7; }
+    .quiz-opt.wrong { background: rgba(239, 68, 68, 0.22); border-color: var(--danger); color: #fca5a5; }
   </style>
 </head>
 <body>
   <div class="app">
     <header>
-      <div>
+      <div class="brand">
         <h1>AI Speaking Friend</h1>
-        <div class="sub" id="levelText">Absolute Beginner • 0 turns</div>
+        <div class="sub" id="levelText">Absolute Beginner • 0 XP • 🔥 0d</div>
       </div>
-      <button class="chip" id="langToggle" title="Switch learning direction">KM → EN (រៀនអង់គ្លេស)</button>
+      <div class="header-actions">
+        <button class="chip" id="accentToggle" title="Native Speaker Accent">🇺🇸 US</button>
+        <button class="chip" id="slowToggle" title="Slow Speech Mode">🐢 យឺត: បិទ</button>
+        <button class="chip active" id="langToggle" title="Switch learning direction">KM → EN</button>
+      </div>
     </header>
+
     <div class="status-bar" id="statusBar">
-      <span id="statusText">ចុចប៊ូតុងម៉ៃក្រូហ្វូន 🎤 ដើម្បីចាប់ផ្តើមនិយាយ!</span>
+      <span id="statusText">សូមស្វាគមន៍! ជ្រើសរើសសៀវភៅមេរៀន ឬចាប់ផ្ដើមនិយាយជាមួយ AI 🎤</span>
       <span id="repeatTag"></span>
     </div>
-    <main id="chat"></main>
-    <footer>
-      <input type="text" id="textInput" placeholder="ឬវាយអក្សរទីនេះ..." />
-      <button class="btn btn-send" id="sendBtn">ផ្ញើ</button>
-      <button class="btn btn-mic" id="micBtn" title="Speak">🎤</button>
-    </footer>
+
+    <!-- TAB 0: LESSON BOOKS -->
+    <section id="tabBooks" class="view-container">
+      <div id="booksListView" style="display:flex;flex-direction:column;gap:14px;">
+        <div class="stats-hero">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:14px;">🎯 គោលដៅប្រចាំថ្ងៃ (Daily Goal)</strong>
+            <span id="dailyGoalText" style="font-size:12px;color:#93c5fd;">0 / 10</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" id="dailyGoalBar" style="width:0%"></div></div>
+          <div class="stats-row">
+            <div class="stat-box"><div class="stat-val" id="statXp">0</div><div class="stat-lbl">⚡ XP</div></div>
+            <div class="stat-box"><div class="stat-val" id="statStreak">0</div><div class="stat-lbl">🔥 Streak</div></div>
+            <div class="stat-box"><div class="stat-val" id="statBooks">0/12</div><div class="stat-lbl">📚 មេរៀនចប់</div></div>
+            <div class="stat-box"><div class="stat-val" id="statSaved">0</div><div class="stat-lbl">⭐ ពាក្យ Save</div></div>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <input type="text" id="bookSearch" class="search-input" placeholder="🔍 ស្វែងរកសៀវភៅមេរៀន (ឧ. Coffee, Hotel, Interview, សុខភាព...)" />
+          <div class="pill-row" id="levelPills">
+            <button class="chip active" data-level="ALL">ទាំងអស់ (12)</button>
+            <button class="chip" data-level="A1">A1 ដំបូង</button>
+            <button class="chip" data-level="A2">A2 មូលដ្ឋាន</button>
+            <button class="chip" data-level="B1">B1 មធ្យម</button>
+            <button class="chip" data-level="B2">B2 កម្រិតខ្ពស់</button>
+          </div>
+        </div>
+
+        <div id="bookGrid" class="book-grid"></div>
+      </div>
+
+      <!-- BOOK READER VIEW -->
+      <div id="bookReaderView" class="hidden" style="display:flex;flex-direction:column;gap:14px;"></div>
+    </section>
+
+    <!-- TAB 1: AI CHAT -->
+    <section id="tabChat" class="view-container hidden">
+      <div id="activeMissionBanner" class="mission-banner hidden"></div>
+      <div id="chat" class="chat-list"></div>
+    </section>
+    <div id="chatComposer" class="chat-composer hidden">
+      <input type="text" id="textInput" placeholder="និយាយ ឬវាយប្រយោគអង់គ្លេស/ខ្មែរ..." />
+      <button class="btn btn-primary" id="sendBtn">ផ្ញើ</button>
+      <button class="btn-mic" id="micBtn" title="Speak">🎤</button>
+    </div>
+
+    <!-- TAB 2: PRACTICE (100-WORD NATIVE SHADOWING, SRS REVIEW, DAILY & QUIZ) -->
+    <section id="tabPractice" class="view-container hidden">
+      <div class="pill-row">
+        <button class="chip active" id="modeVocab100Btn">🔥 ១០០ ពាក្យ/មេរៀន</button>
+        <button class="chip" id="modeReviewBtn">🧠 រំលឹកប្រចាំថ្ងៃ</button>
+        <button class="chip" id="modeDailyBtn">📖 ប្រយោគប្រចាំថ្ងៃ</button>
+        <button class="chip" id="modeQuizBtn">🎧 Quiz ស្ដាប់</button>
+      </div>
+      <div class="pill-row" id="dailyTopicPills"></div>
+      <div id="practiceContent" style="display:flex;flex-direction:column;gap:12px;"></div>
+    </section>
+
+    <!-- TAB 3: HUB (MISSIONS & SAVED WORDS) -->
+    <section id="tabHub" class="view-container hidden">
+      <div class="section-card">
+        <div class="section-title">
+          <span>⭐ សៀវភៅពាក្យដែលបានរក្សាទុក (Saved Words)</span>
+          <button class="btn btn-amber btn-sm" id="savedFlashcardsBtn">🃏 ហាត់ Flashcards</button>
+        </div>
+        <div id="savedWordsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-title">
+          <span>🎭 AI Roleplay Missions (១២ ស្ថានភាពពិត)</span>
+        </div>
+        <div id="missionsList" style="display:flex;flex-direction:column;gap:10px;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: BUSINESS TRANSLATOR & WECHAT/TELEGRAM NEGOTIATION ASSISTANT -->
+    <section id="tabBusiness" class="view-container hidden">
+      <div class="section-card" style="background:linear-gradient(135deg,rgba(16,185,129,0.16),rgba(59,130,246,0.14));border-color:rgba(16,185,129,0.4);">
+        <div class="section-title">
+          <span>💼 ជំនួយការបកប្រែអាជីព & ចរចាពាណិជ្ជកម្ម (KH ↔ EN ↔ 中文)</span>
+        </div>
+        <div style="font-size:12.5px;color:#cbd5e1;line-height:1.5;">
+          វាយ ឬ Paste ភាសា <strong>ខ្មែរ / អង់គ្លេស / ចិន</strong> — AI នឹងជួយសម្រួលពាក្យខ្មែរឱ្យសមរម្យ ប្រាប់របៀបសរសេរ និងបកប្រែជា <strong>English + ចិន (WeChat / Telegram)</strong> បែបមនុស្សពិតចរចាគ្នា!
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;" id="bizPlatformPills">
+          <button class="chip active" data-platform="wechat">💚 WeChat Style</button>
+          <button class="chip" data-platform="telegram">✈️ Telegram Style</button>
+        </div>
+        <div class="pill-row" id="bizTonePills">
+          <button class="chip active" data-tone="wechat_chat">💬 ចរចាធម្មជាតិ</button>
+          <button class="chip" data-tone="negotiation">🔥 ចរចាតម្លៃ / តថ្លៃ</button>
+          <button class="chip" data-tone="formal">🤝 ផ្លូវការ VIP</button>
+        </div>
+        <div class="pill-row" id="bizTemplatePills"></div>
+        <textarea id="bizInput" rows="3" class="search-input" style="resize:vertical;font-family:inherit;line-height:1.5;" placeholder="វាយ ឬ Paste សារខ្មែរ / English / 中文 នៅទីនេះ (ឧ. បើខ្ញុំយកច្រើន ចុះថ្លៃបានប៉ុន្មានបង?)..."></textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-emerald" id="bizTranslateBtn" style="flex:1;justify-content:center;">✨ សម្រួលពាក្យ & បកប្រែ (EN + ចិន)</button>
+          <button class="btn btn-ghost" id="bizMicBtn" title="Speak Khmer">🎤 និយាយខ្មែរ</button>
+          <button class="btn btn-ghost" id="bizClearBtn">✕ សម្អាត</button>
+        </div>
+      </div>
+
+      <div id="bizResultArea" style="display:flex;flex-direction:column;gap:12px;"></div>
+    </section>
+
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-tab="0"><span class="nav-icon">📚</span><span>សៀវភៅ</span></button>
+      <button class="nav-item" data-tab="1"><span class="nav-icon">💬</span><span>AI Chat</span></button>
+      <button class="nav-item" data-tab="2"><span class="nav-icon">🎧</span><span>ហាត់រៀន</span></button>
+      <button class="nav-item" data-tab="3"><span class="nav-icon">⭐</span><span>Missions</span></button>
+      <button class="nav-item" data-tab="4"><span class="nav-icon">💼</span><span>បកប្រែ</span></button>
+    </nav>
+  </div>
+
+  <!-- FLASHCARD MODAL -->
+  <div id="flashcardModal" class="modal-backdrop hidden">
+    <div class="flashcard-modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong id="fcTitle">🃏 Flashcards</strong>
+        <button class="btn btn-ghost btn-sm" id="fcCloseBtn">✕ បិទ</button>
+      </div>
+      <div class="flashcard-box" id="fcBox">
+        <div class="flashcard-main" id="fcMain"></div>
+        <div class="flashcard-sub" id="fcSub"></div>
+        <div class="flashcard-hint" id="fcHint">ចុចលើកាតដើម្បីត្រឡប់មើលចម្លើយ</div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <button class="btn btn-ghost btn-sm" id="fcPrevBtn">◀ មុន</button>
+        <button class="btn btn-primary btn-sm" id="fcSpeakBtn">🔊 ស្ដាប់</button>
+        <span id="fcCounter" style="font-size:12px;color:var(--muted);">1 / 1</span>
+        <button class="btn btn-ghost btn-sm" id="fcNextBtn">បន្ទាប់ ▶</button>
+      </div>
+    </div>
   </div>
 
   <script>
-    const chat = document.getElementById("chat");
-    const textInput = document.getElementById("textInput");
-    const sendBtn = document.getElementById("sendBtn");
-    const micBtn = document.getElementById("micBtn");
-    const langToggle = document.getElementById("langToggle");
-    const levelText = document.getElementById("levelText");
-    const statusBar = document.getElementById("statusBar");
-    const statusText = document.getElementById("statusText");
-    const repeatTag = document.getElementById("repeatTag");
-
     const userId = "web-student-1";
+    let activeTab = 0;
     let learningDirection = "km_to_en";
+    let slowSpeech = false;
+    let nativeAccent = "en-US"; // "en-US" | "en-GB"
+    let cachedVoices = [];
+    let profile = null;
+    let savedWords = [];
+    let allBooks = [];
+    let currentBookDetail = null;
+    let currentLevelFilter = "ALL";
+    let activeMission = null;
     let pendingRepeatTarget = null;
     let isSending = false;
     let isListening = false;
+    let autoPlaying = false;
+    let shadowingActive = false;
+    let shadowingTimer = null;
+    let practiceMode = "vocab100"; // "vocab100" | "review" | "daily" | "quiz"
+    let currentDailyTopicId = "";
+    let vocab100Lessons = [];
+    let activeVocab100Id = "v100_daily_core";
+    let activeVocab100Words = [];
+    let vocabChunkIndex = 0; // 0..4 (20 words per page)
+    let vocabSearchQuery = "";
+    let reviewQueueData = null;
+    let reviewCardFlipped = false;
+    let currentQuiz = null;
+    let quizIndex = 0;
+    let quizScore = 0;
+    let quizAnswered = false;
+
+    // Flashcard state
+    let fcItems = [];
+    let fcIndex = 0;
+    let fcFlipped = false;
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     const recognition = SpeechRecognition ? new SpeechRecognition() : null;
@@ -210,31 +708,619 @@
       recognition.interimResults = true;
     }
 
-    function setStatus(text, isError = false) {
+    const statusBar = document.getElementById("statusBar");
+    const statusText = document.getElementById("statusText");
+    const levelText = document.getElementById("levelText");
+
+    function setStatus(text, type = "") {
       statusText.textContent = text;
-      statusBar.classList.toggle("error", isError);
+      statusBar.className = "status-bar" + (type ? ` ${type}` : "");
     }
 
-    function updateProfile(profile) {
-      if (!profile) return;
-      levelText.textContent = `${profile.level} • ${profile.totalTurns} turns • Grammar ${profile.scores?.grammar ?? 0}%`;
+    function loadVoices() {
+      if (!("speechSynthesis" in window)) return;
+      cachedVoices = window.speechSynthesis.getVoices() || [];
+    }
+    if ("speechSynthesis" in window) {
+      loadVoices();
+      window.speechSynthesis.onvoiceschanged = loadVoices;
     }
 
-    function speakText(text, lang) {
-      if (!("speechSynthesis" in window) || !text) return;
+    function pickBestNativeVoice(lang) {
+      if (!cachedVoices.length) loadVoices();
+      const targetLang = lang === "en-US" || lang === "en-GB" ? nativeAccent : lang;
+      const prefix = targetLang.toLowerCase();
+      const matching = cachedVoices.filter((v) => (v.lang || "").toLowerCase().startsWith(prefix));
+      if (!matching.length) return null;
+      const preferredPatterns = [/natural/i, /google/i, /aria/i, /jenny/i, /guy/i, /samantha/i, /daniel/i, /enhanced/i];
+      for (const pat of preferredPatterns) {
+        const hit = matching.find((v) => pat.test(v.name || ""));
+        if (hit) return hit;
+      }
+      return matching[0];
+    }
+
+    function speakText(text, lang = "en-US", onEnd = null) {
+      if (!("speechSynthesis" in window) || !text) {
+        if (onEnd) onEnd();
+        return;
+      }
       window.speechSynthesis.cancel();
+      const effectiveLang = lang === "en-US" || lang === "en-GB" ? nativeAccent : lang;
       const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = lang || (learningDirection === "en_to_km" ? "km-KH" : "en-US");
-      utter.rate = 0.92;
+      utter.lang = effectiveLang;
+      const bestVoice = pickBestNativeVoice(effectiveLang);
+      if (bestVoice) utter.voice = bestVoice;
+      utter.rate = slowSpeech ? 0.72 : 0.95;
+      if (onEnd) {
+        utter.onend = onEnd;
+        utter.onerror = onEnd;
+      }
       window.speechSynthesis.speak(utter);
     }
 
-    function appendMessage({ fromUser, text, correctedSentence, explanation, repeatPrompt, speakLanguage }) {
+    function stopShadowing() {
+      shadowingActive = false;
+      if (shadowingTimer) {
+        clearTimeout(shadowingTimer);
+        shadowingTimer = null;
+      }
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      const btn = document.getElementById("shadowPlayBtn");
+      if (btn) btn.textContent = "🎧 ចាក់សំឡេងជនជាតិដើមឱ្យត្រាប់អាន (Auto-Shadow)";
+      const btn2 = document.getElementById("bookPhraseShadowBtn");
+      if (btn2) btn2.textContent = "🎧 Auto-Shadow 20 ឃ្លានេះ";
+    }
+
+    function stopAutoPlay() {
+      autoPlaying = false;
+      stopShadowing();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      document.querySelectorAll(".d-line.playing").forEach((el) => el.classList.remove("playing"));
+      const btn = document.getElementById("autoPlayBtn");
+      if (btn) btn.textContent = "▶ ស្ដាប់សន្ទនាទាំងមូល";
+    }
+
+    function updateProfileUI(p) {
+      if (!p) return;
+      profile = p;
+      const xp = p.xp || 0;
+      const streak = p.streakDays || 0;
+      const completed = (p.completedLessonIds || []).length;
+      const todayTurns = p.todayTurns || 0;
+      const goal = p.dailyGoalTurns || 10;
+      levelText.textContent = `${p.level} • ⚡ ${xp} XP • 🔥 ${streak}d`;
+      document.getElementById("statXp").textContent = xp;
+      document.getElementById("statStreak").textContent = streak;
+      document.getElementById("statBooks").textContent = `${completed}/12`;
+      document.getElementById("statSaved").textContent = savedWords.length;
+      document.getElementById("dailyGoalText").textContent = `${todayTurns} / ${goal} វគ្គ`;
+      document.getElementById("dailyGoalBar").style.width = `${Math.min(100, Math.round((todayTurns / goal) * 100))}%`;
+    }
+
+    function switchTab(idx) {
+      stopAutoPlay();
+      activeTab = idx;
+      document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", Number(b.dataset.tab) === idx));
+      document.getElementById("tabBooks").classList.toggle("hidden", idx !== 0);
+      document.getElementById("tabChat").classList.toggle("hidden", idx !== 1);
+      document.getElementById("chatComposer").classList.toggle("hidden", idx !== 1);
+      document.getElementById("tabPractice").classList.toggle("hidden", idx !== 2);
+      document.getElementById("tabHub").classList.toggle("hidden", idx !== 3);
+      document.getElementById("tabBusiness").classList.toggle("hidden", idx !== 4);
+
+      if (idx === 0 && !currentBookDetail) loadBooks();
+      if (idx === 2) loadPractice();
+      if (idx === 3) loadHub();
+      if (idx === 4) loadBusinessTemplates();
+    }
+
+    document.querySelectorAll(".nav-item").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(Number(btn.dataset.tab)));
+    });
+
+    document.getElementById("accentToggle").addEventListener("click", () => {
+      nativeAccent = nativeAccent === "en-US" ? "en-GB" : "en-US";
+      document.getElementById("accentToggle").textContent = nativeAccent === "en-US" ? "🇺🇸 US" : "🇬🇧 UK";
+      setStatus(nativeAccent === "en-US" ? "សំនៀងជនជាតិដើម៖ អាមេរិក (US English)" : "សំនៀងជនជាតិដើម៖ អង់គ្លេស (UK English)");
+    });
+
+    document.getElementById("slowToggle").addEventListener("click", () => {
+      slowSpeech = !slowSpeech;
+      const el = document.getElementById("slowToggle");
+      el.textContent = slowSpeech ? "🐢 យឺត: បើក" : "🐢 យឺត: បិទ";
+      el.classList.toggle("active", slowSpeech);
+    });
+
+    document.getElementById("langToggle").addEventListener("click", () => {
+      learningDirection = learningDirection === "km_to_en" ? "en_to_km" : "km_to_en";
+      document.getElementById("langToggle").textContent = learningDirection === "km_to_en" ? "KM → EN" : "EN → KM";
+      setStatus(learningDirection === "km_to_en" ? "ប្ដូរទៅ៖ រៀនអង់គ្លេស (KM → EN)" : "Switched to: Learn Khmer (EN → KM)");
+    });
+
+    // ==================== BOOKS TAB ====================
+    async function loadBooks() {
+      const q = document.getElementById("bookSearch").value.trim();
+      const params = new URLSearchParams({ userId, level: currentLevelFilter });
+      if (q) params.set("q", q);
+      const res = await fetch(`/api/books?${params.toString()}`);
+      const data = await res.json();
+      allBooks = data.books || [];
+      renderBookGrid();
+    }
+
+    function renderBookGrid() {
+      const grid = document.getElementById("bookGrid");
+      grid.innerHTML = "";
+      if (!allBooks.length) {
+        grid.innerHTML = `<div style="color:var(--muted);padding:16px;">មិនមានសៀវភៅមេរៀនត្រូវនឹងការស្វែងរកទេ។</div>`;
+        return;
+      }
+      allBooks.forEach((b) => {
+        const pct = b.dialogueCount ? Math.round((b.practicedCount / b.dialogueCount) * 100) : 0;
+        const card = document.createElement("div");
+        card.className = "book-card";
+        card.innerHTML = `
+          <div class="book-top">
+            <div class="book-icon" style="border:1px solid ${b.coverColor}55;background:${b.coverColor}22;">${b.icon}</div>
+            <div style="display:flex;gap:5px;align-items:center;">
+              <span class="badge">${b.level}</span>
+              ${b.completed ? '<span class="badge done">✓ ចប់</span>' : ''}
+            </div>
+          </div>
+          <div class="book-title-en">${b.bookNumber}. ${b.titleEn}</div>
+          <div class="book-title-km">${b.titleKm}</div>
+          <div class="book-sub">${b.subtitleKm}</div>
+          <div class="progress-track" style="height:5px;margin-top:4px;"><div class="progress-fill" style="width:${b.completed ? 100 : pct}%"></div></div>
+          <div class="book-meta">
+            <span>🔥 ${(b.phraseBankCount || 0).toLocaleString()} ឃ្លាអនុវត្ត • 💬 ${b.dialogueCount} ឃ្លាសន្ទនា</span>
+            <span>⏱ ${b.estimatedMinutes} នាទី</span>
+          </div>
+        `;
+        card.addEventListener("click", () => openBook(b.id));
+        grid.appendChild(card);
+      });
+    }
+
+    document.getElementById("bookSearch").addEventListener("input", () => loadBooks());
+    document.querySelectorAll("#levelPills .chip").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        document.querySelectorAll("#levelPills .chip").forEach((p) => p.classList.remove("active"));
+        pill.classList.add("active");
+        currentLevelFilter = pill.dataset.level;
+        loadBooks();
+      });
+    });
+
+    async function openBook(bookId) {
+      setStatus("កំពុងបើកសៀវភៅមេរៀន...");
+      const res = await fetch(`/api/books/${encodeURIComponent(bookId)}?userId=${encodeURIComponent(userId)}`);
+      const data = await res.json();
+      currentBookDetail = data;
+      document.getElementById("booksListView").classList.add("hidden");
+      const reader = document.getElementById("bookReaderView");
+      reader.classList.remove("hidden");
+      renderBookReader();
+      setStatus(`កំពុងអាន៖ ${data.book.titleKm} (${data.book.level})`);
+    }
+
+    function closeBook() {
+      stopAutoPlay();
+      currentBookDetail = null;
+      document.getElementById("bookReaderView").classList.add("hidden");
+      document.getElementById("booksListView").classList.remove("hidden");
+      loadBooks();
+    }
+
+    function renderBookReader() {
+      const { book, progress, linkedMission } = currentBookDetail;
+      const practicedSet = new Set(progress.practicedLines || []);
+      const reader = document.getElementById("bookReaderView");
+
+      reader.innerHTML = `
+        <div class="reader-header">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-ghost btn-sm" id="backToBooksBtn">← ត្រឡប់ទៅបញ្ជីសៀវភៅ</button>
+            <span class="badge ${progress.completed ? 'done' : ''}">${book.level} • ${book.categoryKm} ${progress.completed ? '• ✓ បានបញ្ចប់' : ''}</span>
+          </div>
+          <div>
+            <div style="font-size:19px;font-weight:800;">${book.icon} ${book.titleEn}</div>
+            <div style="font-size:14px;color:#cbd5e1;margin-top:2px;">${book.titleKm}</div>
+          </div>
+          <div class="reader-actions">
+            <button class="btn btn-primary btn-sm" id="autoPlayBtn">▶ ស្ដាប់សន្ទនាទាំងមូល</button>
+            <button class="btn btn-amber btn-sm" id="bookFlashcardsBtn">🃏 Flashcards ពាក្យ (${book.keyVocabulary.length})</button>
+            ${linkedMission ? `<button class="btn btn-purple btn-sm" id="startLinkedMissionBtn">🎭 ហាត់សន្ទនាជាមួយ AI</button>` : ''}
+            <button class="btn btn-emerald btn-sm" id="completeBookBtn">${progress.completed ? '✓ បញ្ចប់រួចហើយ' : '✅ បញ្ចប់មេរៀន (+50 XP)'}</button>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-title"><span>💬 អត្ថបទសន្ទនា (Interactive Dialogue)</span><span style="font-size:12px;color:var(--muted);">ចុច 🎤 ដើម្បីហាត់និយាយតាម</span></div>
+          <div class="dialogue-list" id="dialogueList"></div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-title"><span>📖 ពាក្យគន្លឹះសំខាន់ៗ (Key Vocabulary)</span></div>
+          <div id="bookVocabList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+
+        <div class="section-card" style="border-color:rgba(59,130,246,0.4);">
+          <div class="section-title">
+            <span>🔥 ឃ្លាអនុវត្តរាប់ពាន់ (${(book.phraseBankCount || 0).toLocaleString()} ឃ្លា)</span>
+            <span id="bookPhrasePageInfo" style="font-size:12px;color:#93c5fd;">ទំព័រ 1</span>
+          </div>
+          <input type="text" id="bookPhraseSearch" class="search-input" placeholder="🔍 ស្វែងរកក្នុង ${(book.phraseBankCount || 0).toLocaleString()} ឃ្លានៃមេរៀននេះ..." />
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <button class="btn btn-primary btn-sm" id="bookPhraseShuffleBtn">🎲 ប្ដូរ 20 ឃ្លាថ្មី</button>
+            <button class="btn btn-amber btn-sm" id="bookPhraseShadowBtn">🎧 Auto-Shadow 20 ឃ្លានេះ</button>
+            <button class="btn btn-ghost btn-sm" id="bookPhrasePrevBtn">◀ មុន</button>
+            <button class="btn btn-ghost btn-sm" id="bookPhraseNextBtn">បន្ទាប់ ▶</button>
+          </div>
+          <div id="bookPhraseBankList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+
+        <div class="section-card" style="border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.06);">
+          <div class="section-title"><span>💡 គន្លឹះវេយ្យាករណ៍ (Grammar Tip)</span></div>
+          <div style="font-weight:700;color:#fcd34d;">${book.grammarTip.titleKm} (${book.grammarTip.titleEn})</div>
+          <div style="font-size:13.5px;color:#e2e8f0;line-height:1.5;">${book.grammarTip.explanationKm}</div>
+          <div style="display:flex;flex-direction:column;gap:4px;margin-top:4px;">
+            ${book.grammarTip.examples.map((ex) => `<div style="font-size:13px;color:#93c5fd;">• ${ex}</div>`).join("")}
+          </div>
+        </div>
+      `;
+
+      document.getElementById("backToBooksBtn").addEventListener("click", closeBook);
+      document.getElementById("bookFlashcardsBtn").addEventListener("click", () => {
+        openFlashcards(book.keyVocabulary, `🃏 ${book.titleKm}`);
+      });
+
+      if (linkedMission) {
+        document.getElementById("startLinkedMissionBtn").addEventListener("click", () => {
+          startRoleplayMission(linkedMission);
+        });
+      }
+
+      document.getElementById("completeBookBtn").addEventListener("click", async () => {
+        const res = await fetch("/api/lesson-progress", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId, bookId: book.id, completed: true }),
+        });
+        const data = await res.json();
+        currentBookDetail.progress = data.progress;
+        updateProfileUI(data.profile);
+        renderBookReader();
+        setStatus("🎉 អបអរសាទរ! បងបានបញ្ចប់មេរៀននេះ (+50 XP)!", "success");
+      });
+
+      document.getElementById("autoPlayBtn").addEventListener("click", () => {
+        if (autoPlaying) {
+          stopAutoPlay();
+          return;
+        }
+        autoPlaying = true;
+        document.getElementById("autoPlayBtn").textContent = "⏹ ឈប់ស្ដាប់";
+        let i = 0;
+        const playNext = () => {
+          if (!autoPlaying || i >= book.dialogue.length) {
+            stopAutoPlay();
+            return;
+          }
+          document.querySelectorAll(".d-line.playing").forEach((el) => el.classList.remove("playing"));
+          const lineEl = document.getElementById(`dline-${i}`);
+          if (lineEl) {
+            lineEl.classList.add("playing");
+            lineEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+          const line = book.dialogue[i];
+          i += 1;
+          speakText(line.english, "en-US", () => setTimeout(playNext, 350));
+        };
+        playNext();
+      });
+
+      const dList = document.getElementById("dialogueList");
+      book.dialogue.forEach((line, idx) => {
+        const div = document.createElement("div");
+        div.id = `dline-${idx}`;
+        div.className = `d-line ${line.speaker === "A" ? "speaker-a" : "speaker-b"} ${practicedSet.has(idx) ? "practiced" : ""}`;
+        div.innerHTML = `
+          <div class="d-speaker">
+            <span>${line.speakerName} (${line.speaker})</span>
+            <span>${practicedSet.has(idx) ? "✅ បានហាត់" : ""}</span>
+          </div>
+          <div class="d-en">${line.english}</div>
+          <div class="d-km">${line.khmer}</div>
+          <div class="d-pron">🗣️ ${line.pronunciationHint}</div>
+          <div class="d-tools">
+            <button class="btn btn-ghost btn-sm listen-btn">🔊 ស្ដាប់</button>
+            <button class="btn btn-primary btn-sm speak-btn">🎤 ហាត់និយាយ</button>
+            <button class="btn btn-ghost btn-sm save-btn">⭐ Save</button>
+          </div>
+          <div class="d-feedback hidden"></div>
+        `;
+        div.querySelector(".listen-btn").addEventListener("click", () => {
+          stopAutoPlay();
+          speakText(line.english, "en-US");
+        });
+        div.querySelector(".save-btn").addEventListener("click", () => {
+          saveWord(line.english, line.khmer, line.pronunciationHint);
+        });
+        div.querySelector(".speak-btn").addEventListener("click", () => {
+          practiceDialogueLine(book.id, idx, line.english, div);
+        });
+        dList.appendChild(div);
+      });
+
+      const vList = document.getElementById("bookVocabList");
+      book.keyVocabulary.forEach((v) => {
+        const row = document.createElement("div");
+        row.className = "vocab-item";
+        row.innerHTML = `
+          <div>
+            <div style="font-weight:700;font-size:14.5px;">${v.english}</div>
+            <div style="font-size:13px;color:#cbd5e1;">${v.khmer}</div>
+            <div style="font-size:11.5px;color:#fcd34d;">🗣️ ${v.pronunciationHint}</div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-ghost btn-sm">🔊</button>
+            <button class="btn btn-ghost btn-sm">⭐</button>
+          </div>
+        `;
+        const [btnSpeak, btnSave] = row.querySelectorAll("button");
+        btnSpeak.addEventListener("click", () => speakText(v.english, "en-US"));
+        btnSave.addEventListener("click", () => saveWord(v.english, v.khmer, v.pronunciationHint));
+        vList.appendChild(row);
+      });
+
+      // Massive Phrase Bank loader for this book (1,000+ - 3,000+ phrases per book)
+      let pbPage = 1;
+      let pbTotalPages = 1;
+      let pbCurrentList = [];
+
+      async function loadBookPhrases({ page = pbPage, random = false } = {}) {
+        const q = (document.getElementById("bookPhraseSearch")?.value || "").trim();
+        const params = new URLSearchParams({ page: String(page), limit: "20" });
+        if (q) params.set("q", q);
+        if (random) params.set("random", "true");
+        const res = await fetch(`/api/books/${encodeURIComponent(book.id)}/phrases?${params.toString()}`);
+        const data = await res.json();
+        pbPage = data.page || 1;
+        pbTotalPages = data.totalPages || 1;
+        pbCurrentList = data.phrases || [];
+        const infoEl = document.getElementById("bookPhrasePageInfo");
+        if (infoEl) {
+          infoEl.textContent = random
+            ? `🎲 ចៃដន្យ 20 / ${(data.totalMatched || 0).toLocaleString()} ឃ្លា`
+            : `ទំព័រ ${pbPage} / ${pbTotalPages} (សរុប ${(data.totalMatched || 0).toLocaleString()} ឃ្លា)`;
+        }
+        const container = document.getElementById("bookPhraseBankList");
+        if (!container) return;
+        container.innerHTML = "";
+        pbCurrentList.forEach((p) => {
+          const item = document.createElement("div");
+          item.className = "vocab-item";
+          item.style.flexDirection = "column";
+          item.style.alignItems = "stretch";
+          item.innerHTML = `
+            <div style="font-weight:700;font-size:14.5px;">#${p.index}. ${p.english}</div>
+            <div style="font-size:13px;color:#cbd5e1;">${p.khmer}</div>
+            <div style="font-size:11.5px;color:#fcd34d;">🗣️ ${p.pronunciationHint}</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+              <button class="btn btn-ghost btn-sm pb-listen">🔊 ស្ដាប់ជនជាតិដើម</button>
+              <button class="btn btn-primary btn-sm pb-speak">🎤 ត្រាប់និយាយ</button>
+              <button class="btn btn-ghost btn-sm pb-save">⭐ Save</button>
+            </div>
+            <div class="d-feedback hidden"></div>
+          `;
+          item.querySelector(".pb-listen").onclick = () => { stopAutoPlay(); speakText(p.english, "en-US"); };
+          item.querySelector(".pb-save").onclick = () => saveWord(p.english, p.khmer, p.pronunciationHint);
+          item.querySelector(".pb-speak").onclick = () => {
+            stopAutoPlay();
+            const fb = item.querySelector(".d-feedback");
+            const evalP = async (spoken) => {
+              const r = await fetch("/api/speaking-test", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ userId, targetSentence: p.english, spokenAttempt: spoken }),
+              });
+              const d = await r.json();
+              updateProfileUI(d.profile);
+              fb.classList.remove("hidden");
+              fb.classList.toggle("retry", !d.result.passed);
+              fb.textContent = `អ្នកនិយាយ៖ "${spoken}" — ${d.result.feedbackKm}`;
+              await fetch("/api/vocab-review", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  userId,
+                  wordId: p.id,
+                  english: p.english,
+                  khmer: p.khmer,
+                  pronunciationHint: p.pronunciationHint,
+                  score: d.result.score,
+                }),
+              });
+            };
+            if (!recognition) {
+              const t = prompt(`វាយប្រយោគ៖ ${p.english}`);
+              if (t) evalP(t);
+              return;
+            }
+            setStatus(`🎤 កំពុងស្ដាប់... និយាយថា៖ "${p.english}"`);
+            recognition.lang = nativeAccent;
+            recognition.onresult = (e) => {
+              const txt = e.results[0]?.[0]?.transcript;
+              if (txt) evalP(txt);
+            };
+            try { recognition.start(); } catch {}
+          };
+          container.appendChild(item);
+        });
+      }
+
+      document.getElementById("bookPhraseSearch").addEventListener("input", () => loadBookPhrases({ page: 1 }));
+      document.getElementById("bookPhraseShuffleBtn").addEventListener("click", () => loadBookPhrases({ random: true }));
+      document.getElementById("bookPhrasePrevBtn").addEventListener("click", () => {
+        if (pbPage > 1) loadBookPhrases({ page: pbPage - 1 });
+      });
+      document.getElementById("bookPhraseNextBtn").addEventListener("click", () => {
+        if (pbPage < pbTotalPages) loadBookPhrases({ page: pbPage + 1 });
+      });
+      document.getElementById("bookPhraseShadowBtn").addEventListener("click", () => {
+        if (shadowingActive) {
+          stopShadowing();
+          return;
+        }
+        if (!pbCurrentList.length) return;
+        shadowingActive = true;
+        document.getElementById("bookPhraseShadowBtn").textContent = "⏹ ឈប់ Auto-Shadow";
+        let i = 0;
+        const next = () => {
+          if (!shadowingActive || i >= pbCurrentList.length) {
+            stopShadowing();
+            const b = document.getElementById("bookPhraseShadowBtn");
+            if (b) b.textContent = "🎧 Auto-Shadow 20 ឃ្លានេះ";
+            return;
+          }
+          const p = pbCurrentList[i];
+          setStatus(`🎧 #${p.index} ស្ដាប់៖ "${p.english}" — រួចត្រាប់និយាយតាម!`);
+          i += 1;
+          speakText(p.english, "en-US", () => {
+            if (!shadowingActive) return;
+            shadowingTimer = setTimeout(next, 2400);
+          });
+        };
+        next();
+      });
+
+      loadBookPhrases({ page: 1 });
+    }
+
+    function practiceDialogueLine(bookId, lineIndex, targetSentence, lineEl) {
+      stopAutoPlay();
+      const fb = lineEl.querySelector(".d-feedback");
+      const evaluateSpoken = async (spoken) => {
+        if (!spoken || !spoken.trim()) return;
+        const res = await fetch("/api/speaking-test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId, targetSentence, spokenAttempt: spoken }),
+        });
+        const data = await res.json();
+        fb.classList.remove("hidden");
+        fb.classList.toggle("retry", !data.result.passed);
+        fb.textContent = `អ្នកនិយាយ៖ "${spoken}" — ${data.result.feedbackKm}`;
+        if (data.result.passed) {
+          lineEl.classList.add("practiced");
+          const pRes = await fetch("/api/lesson-progress", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ userId, bookId, lineIndex, score: data.result.score }),
+          });
+          const pData = await pRes.json();
+          updateProfileUI(pData.profile);
+          if (currentBookDetail) currentBookDetail.progress = pData.progress;
+          setStatus(`🎉 ពូកែណាស់! បាន ${data.result.score}% (+10 XP)`, "success");
+        } else {
+          updateProfileUI(data.profile);
+        }
+      };
+
+      if (!recognition) {
+        const typed = prompt(`សាកវាយប្រយោគនេះជាអង់គ្លេស៖\n${targetSentence}`);
+        if (typed) evaluateSpoken(typed);
+        return;
+      }
+
+      setStatus(`🎤 កំពុងស្ដាប់... សូមនិយាយថា៖ "${targetSentence}"`);
+      recognition.lang = "en-US";
+      recognition.onresult = (e) => {
+        let finalText = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
+        }
+        if (finalText.trim()) evaluateSpoken(finalText.trim());
+      };
+      recognition.onerror = () => {
+        const typed = prompt(`ម៉ៃក្រូហ្វូនមិនអាចស្ដាប់បាន — សាកវាយជំនួស៖\n${targetSentence}`);
+        if (typed) evaluateSpoken(typed);
+      };
+      try { recognition.start(); } catch {}
+    }
+
+    // ==================== FLASHCARDS MODAL ====================
+    function openFlashcards(items, title = "🃏 Flashcards") {
+      if (!items || !items.length) {
+        setStatus("មិនទាន់មានពាក្យសម្រាប់ហាត់ Flashcards ទេ!", "error");
+        return;
+      }
+      fcItems = items;
+      fcIndex = 0;
+      fcFlipped = false;
+      document.getElementById("fcTitle").textContent = title;
+      document.getElementById("flashcardModal").classList.remove("hidden");
+      renderFlashcard();
+    }
+
+    function renderFlashcard() {
+      const item = fcItems[fcIndex];
+      document.getElementById("fcCounter").textContent = `${fcIndex + 1} / ${fcItems.length}`;
+      if (!fcFlipped) {
+        document.getElementById("fcMain").textContent = item.english;
+        document.getElementById("fcSub").textContent = item.pronunciationHint ? `🗣️ ${item.pronunciationHint}` : "";
+        document.getElementById("fcHint").textContent = "ចុចលើកាតដើម្បីមើលបកប្រែខ្មែរ";
+      } else {
+        document.getElementById("fcMain").textContent = item.khmer || "(គ្មានបកប្រែ)";
+        document.getElementById("fcSub").textContent = item.english;
+        document.getElementById("fcHint").textContent = "ចុចលើកាតដើម្បីត្រឡប់វិញ";
+      }
+    }
+
+    document.getElementById("fcBox").addEventListener("click", () => {
+      fcFlipped = !fcFlipped;
+      renderFlashcard();
+    });
+    document.getElementById("fcCloseBtn").addEventListener("click", () => {
+      document.getElementById("flashcardModal").classList.add("hidden");
+    });
+    document.getElementById("fcSpeakBtn").addEventListener("click", () => {
+      if (fcItems[fcIndex]) speakText(fcItems[fcIndex].english, "en-US");
+    });
+    document.getElementById("fcPrevBtn").addEventListener("click", () => {
+      fcIndex = (fcIndex - 1 + fcItems.length) % fcItems.length;
+      fcFlipped = false;
+      renderFlashcard();
+    });
+    document.getElementById("fcNextBtn").addEventListener("click", () => {
+      fcIndex = (fcIndex + 1) % fcItems.length;
+      fcFlipped = false;
+      renderFlashcard();
+    });
+
+    // ==================== AI CHAT TAB ====================
+    const chatEl = document.getElementById("chat");
+    const textInput = document.getElementById("textInput");
+    const micBtn = document.getElementById("micBtn");
+
+    function appendChatMessage({ fromUser, text, correctedSentence, explanation, repeatPrompt, speakLanguage }) {
       const el = document.createElement("div");
       el.className = `msg ${fromUser ? "user" : "ai"}`;
       const body = document.createElement("div");
       body.textContent = text;
       el.appendChild(body);
+
+      if (!fromUser) {
+        const tools = document.createElement("div");
+        tools.style.cssText = "display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;";
+        const listenBtn = document.createElement("button");
+        listenBtn.className = "btn btn-ghost btn-sm";
+        listenBtn.textContent = "🔊 ស្ដាប់";
+        listenBtn.onclick = () => speakText(text, speakLanguage || "en-US");
+        tools.appendChild(listenBtn);
+        el.appendChild(tools);
+      }
 
       if (correctedSentence) {
         const box = document.createElement("div");
@@ -242,157 +1328,915 @@
         box.innerHTML = `
           <div><strong>កែតម្រូវ (Correct):</strong></div>
           <div class="correct-sentence"></div>
-          <div class="exp"></div>
-          <div class="rep"></div>
+          <div class="exp" style="color:var(--muted);"></div>
+          <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm rep-btn">🔁 ហាត់និយាយតាម</button>
+            <button class="btn btn-ghost btn-sm save-corr-btn">⭐ Save</button>
+          </div>
         `;
         box.querySelector(".correct-sentence").textContent = correctedSentence;
         if (explanation) box.querySelector(".exp").textContent = explanation;
-        if (repeatPrompt) box.querySelector(".rep").textContent = repeatPrompt;
-
-        const btn = document.createElement("button");
-        btn.className = "repeat-btn";
-        btn.textContent = "🔊 ស្តាប់ និងនិយាយតាម";
-        btn.onclick = () => speakText(correctedSentence, speakLanguage);
-        box.appendChild(btn);
+        box.querySelector(".rep-btn").onclick = () => {
+          pendingRepeatTarget = correctedSentence;
+          speakText(correctedSentence, speakLanguage || "en-US");
+          setStatus(`🔁 សាកនិយាយម្ដងទៀត៖ "${correctedSentence}"`);
+        };
+        box.querySelector(".save-corr-btn").onclick = () => saveWord(correctedSentence, explanation || "");
         el.appendChild(box);
       }
 
-      chat.appendChild(el);
-      chat.scrollTop = chat.scrollHeight;
+      chatEl.appendChild(el);
+      chatEl.scrollTop = chatEl.scrollHeight;
     }
 
-    async function sendTurn(rawText) {
-      const text = rawText.trim();
-      if (!text || isSending) return;
+    function renderMissionBanner() {
+      const banner = document.getElementById("activeMissionBanner");
+      if (!activeMission) {
+        banner.classList.add("hidden");
+        return;
+      }
+      banner.classList.remove("hidden");
+      banner.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <strong>🎭 Roleplay: ${activeMission.titleKm}</strong>
+          <button class="btn btn-ghost btn-sm" id="exitMissionBtn">✕ បញ្ចប់</button>
+        </div>
+        <div style="color:#cbd5e1;margin-top:4px;">🎯 គោលដៅ៖ ${activeMission.goalKm}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
+          ${(activeMission.hintPhrases || []).map((h) => `<button class="chip hint-chip" style="font-size:11px;">💡 ${h}</button>`).join("")}
+        </div>
+      `;
+      banner.querySelector("#exitMissionBtn").onclick = () => {
+        activeMission = null;
+        renderMissionBanner();
+      };
+      banner.querySelectorAll(".hint-chip").forEach((b, i) => {
+        b.onclick = () => {
+          textInput.value = activeMission.hintPhrases[i];
+          textInput.focus();
+        };
+      });
+    }
+
+    function startRoleplayMission(mission) {
+      activeMission = mission;
+      switchTab(1);
+      renderMissionBanner();
+      appendChatMessage({
+        fromUser: false,
+        text: `🎭 [${mission.titleKm}]\n${mission.starterEn}\n(${mission.starterKm})`,
+        speakLanguage: "en-US",
+      });
+      speakText(mission.starterEn, "en-US");
+      setStatus(`🎭 កំពុងលេង Roleplay: ${mission.titleKm}`);
+    }
+
+    async function sendChat(text) {
+      const clean = (text || "").trim();
+      if (!clean || isSending) return;
       isSending = true;
-      appendMessage({ fromUser: true, text });
-      setStatus("AI គ្រូកំពុងគិត និងកែតម្រូវ...");
+      textInput.value = "";
+      appendChatMessage({ fromUser: true, text: clean });
+      setStatus("AI កំពុងគិត...");
 
       try {
         if (pendingRepeatTarget) {
+          const target = pendingRepeatTarget;
+          pendingRepeatTarget = null;
           const res = await fetch("/api/evaluate-repeat", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ userId, targetSentence: pendingRepeatTarget, spokenAttempt: text }),
+            body: JSON.stringify({ userId, targetSentence: target, spokenAttempt: clean }),
           });
           const data = await res.json();
-          if (!res.ok) throw new Error(data.error || "Server error");
-          updateProfile(data.profile);
-          const lang = learningDirection === "en_to_km" ? "km-KH" : "en-US";
-          pendingRepeatTarget = data.evaluation.improved ? null : pendingRepeatTarget;
-          repeatTag.textContent = pendingRepeatTarget ? "🔁 កំពុងហាត់និយាយឡើងវិញ" : "";
-          appendMessage({ fromUser: false, text: data.evaluation.feedback, speakLanguage: lang });
-          speakText(data.evaluation.feedback, lang);
-          setStatus(data.evaluation.improved ? "ពូកែណាស់! បន្តនិយាយទៀត!" : "សាកនិយាយឡើងវិញម្តងទៀត!");
-        } else {
-          const res = await fetch("/api/chat-turn", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ userId, userText: text, learningDirection }),
-          });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error || "Server error");
-          updateProfile(data.profile);
-          const t = data.tutor;
-          if (t.hasCorrection && t.correctedSentence) {
-            pendingRepeatTarget = t.correctedSentence;
-            repeatTag.textContent = "🔁 កំពុងហាត់និយាយឡើងវិញ";
-          } else {
-            pendingRepeatTarget = null;
-            repeatTag.textContent = "";
-          }
-          const display = t.followUpQuestion ? `${t.reply}\n${t.followUpQuestion}` : t.reply;
-          appendMessage({
-            fromUser: false,
-            text: display,
-            correctedSentence: t.correctedSentence,
-            explanation: t.explanation,
-            repeatPrompt: t.repeatPrompt,
-            speakLanguage: t.speakLanguage,
-          });
-          const spoken = t.correctedSentence ? `${t.reply}. ${t.correctedSentence}` : t.reply;
-          speakText(spoken, t.speakLanguage);
-          setStatus("ចុចប៊ូតុង 🎤 ដើម្បីឆ្លើយតប!");
+          updateProfileUI(data.profile);
+          appendChatMessage({ fromUser: false, text: data.evaluation.feedback, speakLanguage: "en-US" });
+          speakText(data.evaluation.feedback, "en-US");
+          setStatus("រួចរាល់! សាកនិយាយបន្តទៀត 🎤", "success");
+          return;
         }
+
+        const res = await fetch("/api/chat-turn", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId,
+            userText: clean,
+            learningDirection,
+            missionId: activeMission ? activeMission.id : undefined,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Server error");
+        updateProfileUI(data.profile);
+        const t = data.tutor;
+        appendChatMessage({
+          fromUser: false,
+          text: t.reply,
+          correctedSentence: t.hasCorrection ? t.correctedSentence : "",
+          explanation: t.explanation,
+          repeatPrompt: t.repeatPrompt,
+          speakLanguage: t.speakLanguage,
+        });
+        speakText(t.reply, t.speakLanguage || "en-US");
+        setStatus("ចុច 🎤 ដើម្បីឆ្លើយតបវិញ!");
       } catch (err) {
-        setStatus(`មានបញ្ហា: ${err.message}`, true);
+        setStatus(err.message || "មានបញ្ហាភ្ជាប់ទៅ Server", "error");
       } finally {
         isSending = false;
       }
     }
 
-    langToggle.onclick = () => {
-      learningDirection = learningDirection === "km_to_en" ? "en_to_km" : "km_to_en";
-      pendingRepeatTarget = null;
-      repeatTag.textContent = "";
-      langToggle.textContent =
-        learningDirection === "km_to_en" ? "KM → EN (រៀនអង់គ្លេស)" : "EN → KM (រៀនខ្មែរ)";
-      setStatus(
-        learningDirection === "km_to_en"
-          ? "ប្តូរទៅរៀននិយាយ English ហើយ!"
-          : "ប្តូរទៅរៀននិយាយ Khmer ហើយ!"
-      );
-    };
-
-    sendBtn.onclick = () => {
-      const val = textInput.value;
-      textInput.value = "";
-      sendTurn(val);
-    };
+    document.getElementById("sendBtn").addEventListener("click", () => sendChat(textInput.value));
     textInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        const val = textInput.value;
-        textInput.value = "";
-        sendTurn(val);
-      }
+      if (e.key === "Enter") sendChat(textInput.value);
     });
 
-    micBtn.onclick = () => {
+    micBtn.addEventListener("click", () => {
       if (!recognition) {
-        setStatus("Browser នេះមិនគាំទ្រ Speech Recognition ទេ — សូមប្រើ Chrome ឬ Edge!", true);
+        setStatus("Browser នេះមិនគាំទ្រម៉ៃក្រូហ្វូនទេ — សូមវាយអក្សរជំនួស!", "error");
         return;
       }
-      window.speechSynthesis.cancel();
       if (isListening) {
         recognition.stop();
         return;
       }
-      recognition.lang = learningDirection === "en_to_km" ? "km-KH" : "en-US";
       isListening = true;
       micBtn.classList.add("listening");
-      setStatus("កំពុងស្តាប់... សូមនិយាយ!");
-      recognition.start();
-    };
-
-    if (recognition) {
-      recognition.onresult = (event) => {
-        const transcript = Array.from(event.results).map((r) => r[0].transcript).join("");
-        setStatus(`បានឮ: "${transcript}"`);
-        if (event.results[event.results.length - 1].isFinal) {
-          sendTurn(transcript);
+      recognition.lang = learningDirection === "en_to_km" ? "km-KH" : "en-US";
+      setStatus("🎤 កំពុងស្ដាប់សំឡេងបង...");
+      recognition.onresult = (e) => {
+        let finalText = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
         }
-      };
-      recognition.onerror = (e) => {
-        setStatus(`មិនអាចស្តាប់បាន (${e.error}) — សូមសាកម្តងទៀត ឬវាយអក្សរ!`, true);
+        if (finalText.trim()) sendChat(finalText.trim());
       };
       recognition.onend = () => {
         isListening = false;
         micBtn.classList.remove("listening");
       };
-    }
-
-    // Initial greeting
-    appendMessage({
-      fromUser: false,
-      text: "សួស្តី! ខ្ញុំជាមិត្តភក្តិហាត់និយាយរបស់បង។ Hi! Tap the mic button 🎤 and say hello, or type below to start practicing!",
-      speakLanguage: "en-US",
+      try { recognition.start(); } catch {}
     });
 
-    // Load saved memory
-    fetch(`/api/memory?userId=${encodeURIComponent(userId)}`)
-      .then((r) => r.json())
-      .then((d) => updateProfile(d.profile))
-      .catch(() => {});
+    // ==================== PRACTICE TAB (100 WORDS, DAILY REVIEW SRS, DAILY & QUIZ) ====================
+    function setPracticeMode(mode) {
+      stopShadowing();
+      practiceMode = mode;
+      document.getElementById("modeVocab100Btn").classList.toggle("active", mode === "vocab100");
+      document.getElementById("modeReviewBtn").classList.toggle("active", mode === "review");
+      document.getElementById("modeDailyBtn").classList.toggle("active", mode === "daily");
+      document.getElementById("modeQuizBtn").classList.toggle("active", mode === "quiz");
+      loadPractice();
+    }
+    document.getElementById("modeVocab100Btn").addEventListener("click", () => setPracticeMode("vocab100"));
+    document.getElementById("modeReviewBtn").addEventListener("click", () => setPracticeMode("review"));
+    document.getElementById("modeDailyBtn").addEventListener("click", () => setPracticeMode("daily"));
+    document.getElementById("modeQuizBtn").addEventListener("click", () => setPracticeMode("quiz"));
+
+    async function loadPractice(topicId = currentDailyTopicId) {
+      stopShadowing();
+      const pills = document.getElementById("dailyTopicPills");
+      pills.innerHTML = "";
+
+      if (practiceMode === "vocab100") {
+        const listRes = await fetch(`/api/vocab-lessons?userId=${encodeURIComponent(userId)}`);
+        const listData = await listRes.json();
+        vocab100Lessons = listData.lessons || [];
+        vocab100Lessons.forEach((l) => {
+          const b = document.createElement("button");
+          b.className = `chip ${l.id === activeVocab100Id ? "active" : ""}`;
+          b.textContent = `${l.icon} មេរៀន ${l.lessonNumber} (${l.learnedCount}/100)`;
+          b.onclick = () => {
+            activeVocab100Id = l.id;
+            vocabChunkIndex = 0;
+            loadPractice();
+          };
+          pills.appendChild(b);
+        });
+        const detRes = await fetch(`/api/vocab-lessons/${encodeURIComponent(activeVocab100Id)}?userId=${encodeURIComponent(userId)}`);
+        const detData = await detRes.json();
+        activeVocab100Words = detData.words || [];
+        renderVocab100(detData.lesson, activeVocab100Words);
+        return;
+      }
+
+      if (practiceMode === "review") {
+        const rRes = await fetch(`/api/review-queue?userId=${encodeURIComponent(userId)}`);
+        reviewQueueData = await rRes.json();
+        reviewCardFlipped = false;
+        renderDailyReview();
+        return;
+      }
+
+      currentDailyTopicId = topicId;
+      const res = await fetch(`/api/daily-words${topicId ? `?topic=${encodeURIComponent(topicId)}` : ""}`);
+      const data = await res.json();
+      (data.topics || []).forEach((t) => {
+        const b = document.createElement("button");
+        b.className = `chip ${t.id === data.currentTopic.id ? "active" : ""}`;
+        b.textContent = t.titleKm;
+        b.onclick = () => loadPractice(t.id);
+        pills.appendChild(b);
+      });
+
+      if (practiceMode === "daily") {
+        renderDailyWords(data.currentTopic);
+      } else {
+        const qRes = await fetch(`/api/listening-quiz?topic=${encodeURIComponent(data.currentTopic.id)}`);
+        currentQuiz = await qRes.json();
+        quizIndex = 0;
+        quizScore = 0;
+        quizAnswered = false;
+        renderQuiz();
+      }
+    }
+
+    function renderVocab100(lesson, words) {
+      const box = document.getElementById("practiceContent");
+      const filtered = vocabSearchQuery.trim()
+        ? words.filter((w) =>
+            `${w.english} ${w.khmer} ${w.pronunciationHint}`.toLowerCase().includes(vocabSearchQuery.trim().toLowerCase())
+          )
+        : words.slice(vocabChunkIndex * 20, vocabChunkIndex * 20 + 20);
+
+      const learned = words.filter((w) => w.reviewCount > 0).length;
+      const mastered = words.filter((w) => w.mastered).length;
+
+      box.innerHTML = `
+        <div class="section-card" style="background:linear-gradient(135deg,rgba(59,130,246,0.16),rgba(16,185,129,0.12));border-color:rgba(96,165,250,0.35);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong>${lesson.icon} ${lesson.titleKm}</strong>
+            <span class="badge">${lesson.level} • ${learned}/100 រៀន • 🏆 ${mastered} ចាំច្បាស់</span>
+          </div>
+          <div style="font-size:12.5px;color:var(--muted);">${lesson.subtitleKm}</div>
+          <div class="progress-track"><div class="progress-fill" style="width:${learned}%"></div></div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <button class="btn btn-primary btn-sm" id="shadowPlayBtn">🎧 ចាក់សំឡេងជនជាតិដើមឱ្យត្រាប់អាន (Auto-Shadow)</button>
+            <button class="btn btn-amber btn-sm" id="chunkFlashcardsBtn">🃏 ទន្ទេញ Flashcards (${filtered.length} ពាក្យ)</button>
+          </div>
+          <input type="text" id="vocabSearchInput" class="search-input" value="${vocabSearchQuery.replace(/"/g, "&quot;")}" placeholder="🔍 ស្វែងរកក្នុង ១០០ ពាក្យ..." />
+          <div class="pill-row" id="vocabChunks">
+            ${[0, 1, 2, 3, 4].map((c) => `<button class="chip ${c === vocabChunkIndex && !vocabSearchQuery ? "active" : ""}" data-chunk="${c}">ពាក្យ ${c * 20 + 1}–${c * 20 + 20}</button>`).join("")}
+          </div>
+        </div>
+        <div id="vocab100List" style="display:flex;flex-direction:column;gap:10px;"></div>
+      `;
+
+      document.getElementById("vocabSearchInput").addEventListener("input", (e) => {
+        vocabSearchQuery = e.target.value;
+        const pos = e.target.selectionStart || vocabSearchQuery.length;
+        renderVocab100(lesson, words);
+        const nextInput = document.getElementById("vocabSearchInput");
+        if (nextInput) {
+          nextInput.focus();
+          nextInput.setSelectionRange(pos, pos);
+        }
+      });
+      document.querySelectorAll("#vocabChunks .chip").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          vocabSearchQuery = "";
+          vocabChunkIndex = Number(btn.dataset.chunk);
+          renderVocab100(lesson, words);
+        });
+      });
+      document.getElementById("chunkFlashcardsBtn").addEventListener("click", () => {
+        openFlashcards(filtered, `🃏 ${lesson.titleKm} (${filtered.length} ពាក្យ)`);
+      });
+
+      document.getElementById("shadowPlayBtn").addEventListener("click", () => {
+        if (shadowingActive) {
+          stopShadowing();
+          return;
+        }
+        if (!filtered.length) return;
+        shadowingActive = true;
+        document.getElementById("shadowPlayBtn").textContent = "⏹ ឈប់ Auto-Shadow";
+        let i = 0;
+        const step = () => {
+          if (!shadowingActive || i >= filtered.length) {
+            stopShadowing();
+            setStatus("🎉 ចប់វគ្គត្រាប់អានតាមសំឡេងជនជាតិដើមហើយ!", "success");
+            return;
+          }
+          const w = filtered[i];
+          const cardEl = document.getElementById(`vword-${w.id}`);
+          document.querySelectorAll(".vword-card.playing").forEach((el) => el.classList.remove("playing"));
+          if (cardEl) {
+            cardEl.classList.add("playing");
+            cardEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+          setStatus(`🎧 #${w.index} ស្ដាប់៖ "${w.english}" — រួចត្រាប់និយាយតាម!`);
+          speakText(w.english, "en-US", () => {
+            if (!shadowingActive) return;
+            shadowingTimer = setTimeout(() => {
+              if (!shadowingActive) return;
+              speakText(w.exampleEn, "en-US", () => {
+                if (!shadowingActive) return;
+                i += 1;
+                shadowingTimer = setTimeout(step, 1800);
+              });
+            }, 1800);
+          });
+        };
+        step();
+      });
+
+      const listEl = document.getElementById("vocab100List");
+      filtered.forEach((w) => {
+        const card = document.createElement("div");
+        card.id = `vword-${w.id}`;
+        card.className = "section-card vword-card";
+        if (w.mastered) card.style.borderColor = "var(--emerald)";
+        card.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span style="font-size:16px;font-weight:800;">#${w.index}. ${w.english} <span style="font-size:12.5px;color:#93c5fd;font-weight:500;">${w.ipa || ""}</span></span>
+            <span class="badge ${w.mastered ? "done" : ""}">${w.mastered ? "🏆 ចាំច្បាស់" : w.box > 0 ? `Box ${w.box}/5` : "ថ្មី"}</span>
+          </div>
+          <div style="font-size:14px;color:#cbd5e1;">${w.khmer}</div>
+          <div style="font-size:12px;color:#fcd34d;">🗣️ អានតាម៖ ${w.pronunciationHint}</div>
+          <div style="font-size:12.5px;color:var(--muted);">💬 ${w.exampleEn} — ${w.exampleKm}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+            <button class="btn btn-ghost btn-sm v-listen">🔊 ស្ដាប់ពាក្យ</button>
+            <button class="btn btn-ghost btn-sm v-listen-ex">🔊 ប្រយោគ</button>
+            <button class="btn btn-primary btn-sm v-speak">🎤 ត្រាប់និយាយ</button>
+            <button class="btn btn-emerald btn-sm v-memorize">✓ ចាំហើយ</button>
+          </div>
+          <div class="d-feedback hidden"></div>
+        `;
+        card.querySelector(".v-listen").onclick = () => { stopShadowing(); speakText(w.english, "en-US"); };
+        card.querySelector(".v-listen-ex").onclick = () => { stopShadowing(); speakText(w.exampleEn, "en-US"); };
+        card.querySelector(".v-memorize").onclick = async () => {
+          const r = await fetch("/api/vocab-review", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              userId,
+              wordId: w.id,
+              english: w.english,
+              khmer: w.khmer,
+              ipa: w.ipa,
+              pronunciationHint: w.pronunciationHint,
+              exampleEn: w.exampleEn,
+              rating: "good",
+            }),
+          });
+          const d = await r.json();
+          updateProfileUI(d.profile);
+          w.box = d.review.box;
+          w.mastered = d.review.mastered;
+          w.reviewCount = d.review.reviewCount;
+          setStatus(`✅ បានរក្សាទុក "${w.english}" ក្នុងកាលវិភាគរំលឹក (Box ${w.box}/5, +10 XP)`, "success");
+          renderVocab100(lesson, words);
+        };
+        card.querySelector(".v-speak").onclick = () => {
+          stopShadowing();
+          const fb = card.querySelector(".d-feedback");
+          const evalWord = async (spoken) => {
+            const tRes = await fetch("/api/speaking-test", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ userId, targetSentence: w.english, spokenAttempt: spoken }),
+            });
+            const tData = await tRes.json();
+            fb.classList.remove("hidden");
+            fb.classList.toggle("retry", !tData.result.passed);
+            fb.textContent = `អ្នកនិយាយ៖ "${spoken}" — ${tData.result.feedbackKm}`;
+            const revRes = await fetch("/api/vocab-review", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                userId,
+                wordId: w.id,
+                english: w.english,
+                khmer: w.khmer,
+                ipa: w.ipa,
+                pronunciationHint: w.pronunciationHint,
+                exampleEn: w.exampleEn,
+                score: tData.result.score,
+              }),
+            });
+            const revData = await revRes.json();
+            updateProfileUI(revData.profile);
+            w.box = revData.review.box;
+            w.mastered = revData.review.mastered;
+            w.reviewCount = revData.review.reviewCount;
+          };
+          if (!recognition) {
+            const typed = prompt(`សាកវាយពាក្យ៖ ${w.english}`);
+            if (typed) evalWord(typed);
+            return;
+          }
+          setStatus(`🎤 កំពុងស្ដាប់... និយាយពាក្យ៖ "${w.english}"`);
+          recognition.lang = nativeAccent;
+          recognition.onresult = (e) => {
+            const txt = e.results[0]?.[0]?.transcript;
+            if (txt) evalWord(txt);
+          };
+          try { recognition.start(); } catch {}
+        };
+        listEl.appendChild(card);
+      });
+    }
+
+    function renderDailyReview() {
+      const box = document.getElementById("practiceContent");
+      const q = reviewQueueData?.queue || [];
+      const totalTracked = reviewQueueData?.totalTracked || 0;
+      const masteredCount = reviewQueueData?.masteredCount || 0;
+
+      if (!q.length) {
+        box.innerHTML = `
+          <div class="section-card" style="text-align:center;padding:28px;">
+            <div style="font-size:32px;">🏆</div>
+            <div style="font-size:18px;font-weight:800;">បងបានរំលឹកមេរៀនថ្ងៃនេះអស់ហើយ!</div>
+            <div style="font-size:13px;color:var(--muted);">ពាក្យបានរៀនសរុប៖ ${totalTracked} • ចាំច្បាស់៖ ${masteredCount}</div>
+            <button class="btn btn-primary" id="goTo100Btn" style="margin:10px auto 0;">🔥 ទៅរៀន ១០០ ពាក្យបន្ថែម</button>
+          </div>
+        `;
+        document.getElementById("goTo100Btn").onclick = () => setPracticeMode("vocab100");
+        return;
+      }
+
+      const item = q[0];
+      box.innerHTML = `
+        <div class="section-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;">
+            <strong>🧠 រំលឹកមេរៀនប្រចាំថ្ងៃ (Spaced Repetition)</strong>
+            <span class="badge">${reviewQueueData.isStarterBatch ? "ពាក្យណែនាំថ្មី" : "ត្រូវរំលឹកថ្ងៃនេះ"}៖ នៅសល់ ${q.length}</span>
+          </div>
+          <div style="font-size:12px;color:var(--muted);">ពាក្យបានតាមដានសរុប៖ ${totalTracked} • 🏆 ចាំច្បាស់៖ ${masteredCount}</div>
+
+          <div class="flashcard-box" id="srsCardBox" style="margin-top:6px;">
+            <div class="flashcard-main">${!reviewCardFlipped ? item.english : item.khmer}</div>
+            <div class="flashcard-sub">${!reviewCardFlipped ? `${item.ipa || ""} • 🗣️ ${item.pronunciationHint || ""}` : item.english}</div>
+            ${reviewCardFlipped && item.exampleEn ? `<div style="font-size:12.5px;color:#93c5fd;margin-top:6px;">💬 ${item.exampleEn}</div>` : ""}
+            <div class="flashcard-hint">${!reviewCardFlipped ? "ចុចលើកាតដើម្បីមើលបកប្រែខ្មែរ" : "ជ្រើសរើសកម្រិតការចងចាំរបស់បងខាងក្រោម"}</div>
+          </div>
+
+          <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-ghost btn-sm" id="srsListenBtn">🔊 ស្ដាប់ជនជាតិដើម</button>
+            <button class="btn btn-primary btn-sm" id="srsSpeakBtn">🎤 សាកនិយាយតាម</button>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:4px;">
+            <button class="btn btn-ghost" id="srsAgainBtn" style="border-color:var(--danger);color:#fca5a5;justify-content:center;">😅 ភ្លេចហើយ</button>
+            <button class="btn btn-primary" id="srsGoodBtn" style="justify-content:center;">👍 ចាំបាន</button>
+            <button class="btn btn-emerald" id="srsEasyBtn" style="justify-content:center;">🔥 ចាំច្បាស់</button>
+          </div>
+        </div>
+      `;
+
+      document.getElementById("srsCardBox").onclick = () => {
+        reviewCardFlipped = !reviewCardFlipped;
+        renderDailyReview();
+      };
+      document.getElementById("srsListenBtn").onclick = () => speakText(item.english, "en-US");
+      document.getElementById("srsSpeakBtn").onclick = () => {
+        if (!recognition) {
+          speakText(item.english, "en-US");
+          return;
+        }
+        setStatus(`🎤 កំពុងស្ដាប់៖ "${item.english}"`);
+        recognition.lang = nativeAccent;
+        recognition.onresult = async (e) => {
+          const spoken = e.results[0]?.[0]?.transcript || "";
+          const r = await fetch("/api/speaking-test", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ userId, targetSentence: item.english, spokenAttempt: spoken }),
+          });
+          const d = await r.json();
+          setStatus(`អ្នកនិយាយ "${spoken}" — ${d.result.feedbackKm}`, d.result.passed ? "success" : "error");
+        };
+        try { recognition.start(); } catch {}
+      };
+
+      const submitRating = async (rating) => {
+        const res = await fetch("/api/vocab-review", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId,
+            wordId: item.wordId,
+            english: item.english,
+            khmer: item.khmer,
+            ipa: item.ipa,
+            pronunciationHint: item.pronunciationHint,
+            exampleEn: item.exampleEn,
+            rating,
+          }),
+        });
+        const data = await res.json();
+        updateProfileUI(data.profile);
+        reviewQueueData.queue.shift();
+        if (rating === "again") {
+          reviewQueueData.queue.push(item); // Re-ask in this session!
+          setStatus(`🔁 នឹងរំលឹកពាក្យ "${item.english}" ម្ដងទៀតក្នុងវគ្គនេះ!`);
+        } else {
+          setStatus(`✅ ល្អណាស់! រំលឹកម្ដងទៀតក្នុង ${data.review.intervalDays} ថ្ងៃទៀត (+${rating === "easy" ? 15 : 10} XP)`, "success");
+        }
+        reviewCardFlipped = false;
+        renderDailyReview();
+      };
+
+      document.getElementById("srsAgainBtn").onclick = () => submitRating("again");
+      document.getElementById("srsGoodBtn").onclick = () => submitRating("good");
+      document.getElementById("srsEasyBtn").onclick = () => submitRating("easy");
+    }
+
+    function renderDailyWords(topic) {
+      const box = document.getElementById("practiceContent");
+      box.innerHTML = "";
+      topic.words.forEach((w) => {
+        const card = document.createElement("div");
+        card.className = "section-card";
+        card.innerHTML = `
+          <div style="font-size:16px;font-weight:700;">${w.english}</div>
+          <div style="font-size:14px;color:#cbd5e1;">${w.khmer}</div>
+          <div style="font-size:12px;color:#fcd34d;">🗣️ ${w.pronunciationHint}</div>
+          <div style="font-size:12px;color:var(--muted);">ឧទាហរណ៍៖ ${w.exampleEn}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+            <button class="btn btn-ghost btn-sm listen-w">🔊 ស្ដាប់</button>
+            <button class="btn btn-primary btn-sm test-w">🎤 សាកល្បងនិយាយ</button>
+            <button class="btn btn-ghost btn-sm save-w">⭐ Save</button>
+          </div>
+          <div class="d-feedback hidden"></div>
+        `;
+        card.querySelector(".listen-w").onclick = () => speakText(w.english, "en-US");
+        card.querySelector(".save-w").onclick = () => saveWord(w.english, w.khmer, w.pronunciationHint);
+        card.querySelector(".test-w").onclick = () => {
+          const fb = card.querySelector(".d-feedback");
+          const evalAttempt = async (spoken) => {
+            const r = await fetch("/api/speaking-test", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ userId, targetSentence: w.english, spokenAttempt: spoken }),
+            });
+            const d = await r.json();
+            updateProfileUI(d.profile);
+            fb.classList.remove("hidden");
+            fb.classList.toggle("retry", !d.result.passed);
+            fb.textContent = `អ្នកនិយាយ៖ "${spoken}" — ${d.result.feedbackKm}`;
+          };
+          if (!recognition) {
+            const t = prompt(`វាយប្រយោគ៖ ${w.english}`);
+            if (t) evalAttempt(t);
+            return;
+          }
+          setStatus(`🎤 កំពុងស្ដាប់៖ "${w.english}"`);
+          recognition.lang = "en-US";
+          recognition.onresult = (e) => {
+            const txt = e.results[0]?.[0]?.transcript;
+            if (txt) evalAttempt(txt);
+          };
+          try { recognition.start(); } catch {}
+        };
+        box.appendChild(card);
+      });
+    }
+
+    function renderQuiz() {
+      const box = document.getElementById("practiceContent");
+      if (!currentQuiz || !currentQuiz.questions.length) return;
+      if (quizIndex >= currentQuiz.questions.length) {
+        box.innerHTML = `
+          <div class="section-card" style="text-align:center;padding:24px;">
+            <div style="font-size:28px;">🎉</div>
+            <div style="font-size:18px;font-weight:800;">បញ្ចប់ Quiz ស្ដាប់ហើយ!</div>
+            <div style="font-size:15px;color:#6ee7b7;">ពិន្ទុរបស់បង៖ ${quizScore} / ${currentQuiz.questions.length}</div>
+            <button class="btn btn-primary" id="retryQuizBtn" style="margin:8px auto 0;">🔁 លេងម្ដងទៀត</button>
+          </div>
+        `;
+        document.getElementById("retryQuizBtn").onclick = () => loadPractice(currentDailyTopicId);
+        return;
+      }
+
+      const q = currentQuiz.questions[quizIndex];
+      box.innerHTML = `
+        <div class="section-card">
+          <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);">
+            <span>សំណួរទី ${quizIndex + 1} / ${currentQuiz.questions.length}</span>
+            <span>ពិន្ទុ៖ ${quizScore}</span>
+          </div>
+          <div style="text-align:center;padding:12px 0;">
+            <button class="btn btn-primary" id="playQuizAudioBtn">🔊 ចុចស្ដាប់សំឡេង</button>
+          </div>
+          <div id="quizOptions" style="display:flex;flex-direction:column;gap:8px;"></div>
+          <button class="btn btn-emerald hidden" id="nextQuizBtn">សំណួរបន្ទាប់ ▶</button>
+        </div>
+      `;
+      document.getElementById("playQuizAudioBtn").onclick = () => speakText(q.audioEn, "en-US");
+      speakText(q.audioEn, "en-US");
+
+      const optBox = document.getElementById("quizOptions");
+      q.optionsKm.forEach((opt) => {
+        const b = document.createElement("button");
+        b.className = "quiz-opt";
+        b.textContent = opt;
+        b.onclick = () => {
+          if (quizAnswered) return;
+          quizAnswered = true;
+          if (opt === q.correctKm) {
+            quizScore += 1;
+            b.classList.add("correct");
+          } else {
+            b.classList.add("wrong");
+            Array.from(optBox.children).forEach((el) => {
+              if (el.textContent === q.correctKm) el.classList.add("correct");
+            });
+          }
+          document.getElementById("nextQuizBtn").classList.remove("hidden");
+        };
+        optBox.appendChild(b);
+      });
+
+      document.getElementById("nextQuizBtn").onclick = () => {
+        quizIndex += 1;
+        quizAnswered = false;
+        renderQuiz();
+      };
+    }
+
+    // ==================== HUB TAB (SAVED WORDS & MISSIONS) ====================
+    async function saveWord(english, khmer = "", pronunciationHint = "") {
+      const res = await fetch("/api/saved-words", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, english, khmer, pronunciationHint }),
+      });
+      const data = await res.json();
+      savedWords = data.words || [];
+      document.getElementById("statSaved").textContent = savedWords.length;
+      setStatus(`⭐ បានរក្សាទុក៖ "${english}"`, "success");
+    }
+
+    async function loadHub() {
+      const [sRes, mRes] = await Promise.all([
+        fetch(`/api/saved-words?userId=${encodeURIComponent(userId)}`),
+        fetch("/api/missions"),
+      ]);
+      savedWords = (await sRes.json()).words || [];
+      const missions = (await mRes.json()).missions || [];
+      document.getElementById("statSaved").textContent = savedWords.length;
+
+      const sList = document.getElementById("savedWordsList");
+      sList.innerHTML = "";
+      if (!savedWords.length) {
+        sList.innerHTML = `<div style="color:var(--muted);font-size:13px;">មិនទាន់មានពាក្យ Save ទេ។ ចុច ⭐ លើពាក្យក្នុងសៀវភៅមេរៀនដើម្បីរក្សាទុក!</div>`;
+      } else {
+        savedWords.forEach((w) => {
+          const row = document.createElement("div");
+          row.className = "vocab-item";
+          row.innerHTML = `
+            <div>
+              <div style="font-weight:700;">${w.english}</div>
+              <div style="font-size:13px;color:#cbd5e1;">${w.khmer || ""}</div>
+              ${w.pronunciationHint ? `<div style="font-size:11.5px;color:#fcd34d;">🗣️ ${w.pronunciationHint}</div>` : ""}
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-ghost btn-sm">🔊</button>
+              <button class="btn btn-ghost btn-sm">🗑️</button>
+            </div>
+          `;
+          const [bPlay, bDel] = row.querySelectorAll("button");
+          bPlay.onclick = () => speakText(w.english, "en-US");
+          bDel.onclick = async () => {
+            const r = await fetch(`/api/saved-words?userId=${encodeURIComponent(userId)}&id=${encodeURIComponent(w.id)}`, { method: "DELETE" });
+            savedWords = (await r.json()).words || [];
+            loadHub();
+          };
+          sList.appendChild(row);
+        });
+      }
+
+      const mList = document.getElementById("missionsList");
+      mList.innerHTML = "";
+      missions.forEach((m) => {
+        const card = document.createElement("div");
+        card.className = "vocab-item";
+        card.style.alignItems = "flex-start";
+        card.innerHTML = `
+          <div>
+            <div style="font-weight:700;font-size:14.5px;">🎭 ${m.titleKm}</div>
+            <div style="font-size:12px;color:#93c5fd;">${m.titleEn}</div>
+            <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">🎯 ${m.goalKm}</div>
+          </div>
+          <button class="btn btn-purple btn-sm" style="flex-shrink:0;">ចាប់ផ្ដើម</button>
+        `;
+        card.querySelector("button").onclick = () => startRoleplayMission(m);
+        mList.appendChild(card);
+      });
+    }
+
+    document.getElementById("savedFlashcardsBtn").addEventListener("click", () => {
+      openFlashcards(savedWords, "🃏 Saved Words Flashcards");
+    });
+
+    // ==================== BUSINESS TRANSLATOR TAB (KH <-> EN <-> ZH) ====================
+    let bizPlatform = "wechat";
+    let bizTone = "wechat_chat";
+    let bizTemplatesLoaded = false;
+
+    async function copyText(str, label = "") {
+      try {
+        await navigator.clipboard.writeText(str);
+        setStatus(`📋 បាន Copy ${label} រួចរាល់! អាច Paste ក្នុង WeChat / Telegram បានភ្លាម!`, "success");
+      } catch {
+        setStatus("មិនអាច Copy ស្វ័យប្រវត្តិបាន — សូមជ្រើសរើសអក្សរដោយដៃ", "error");
+      }
+    }
+
+    document.querySelectorAll("#bizPlatformPills .chip").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#bizPlatformPills .chip").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        bizPlatform = b.dataset.platform;
+      });
+    });
+
+    document.querySelectorAll("#bizTonePills .chip").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#bizTonePills .chip").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        bizTone = b.dataset.tone;
+      });
+    });
+
+    async function loadBusinessTemplates() {
+      if (bizTemplatesLoaded) return;
+      try {
+        const res = await fetch("/api/business-templates");
+        const data = await res.json();
+        const box = document.getElementById("bizTemplatePills");
+        box.innerHTML = "";
+        (data.templates || []).forEach((t) => {
+          const btn = document.createElement("button");
+          btn.className = "chip";
+          btn.textContent = t.labelKm;
+          btn.onclick = () => {
+            document.getElementById("bizInput").value = t.sampleKm;
+            runBusinessTranslate();
+          };
+          box.appendChild(btn);
+        });
+        bizTemplatesLoaded = true;
+      } catch {}
+    }
+
+    async function runBusinessTranslate() {
+      const inputEl = document.getElementById("bizInput");
+      const text = (inputEl.value || "").trim();
+      if (!text) {
+        setStatus("សូមវាយ ឬ Paste សារជាមុនសិនណាបង!", "error");
+        return;
+      }
+      const btn = document.getElementById("bizTranslateBtn");
+      btn.disabled = true;
+      btn.textContent = "⏳ កំពុងសម្រួលពាក្យ និងបកប្រែ...";
+      setStatus("💼 AI កំពុងសម្រួលពាក្យពាណិជ្ជកម្ម (KH + EN + 中文)...");
+
+      try {
+        const res = await fetch("/api/business-translate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, tone: bizTone, platform: bizPlatform }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Translation failed");
+        renderBusinessResult(data.translation);
+        setStatus("✅ បកប្រែ និងសម្រួលពាក្យរួចរាល់! ចុច 📋 Copy ដើម្បីផ្ញើក្នុង WeChat / Telegram!", "success");
+      } catch (err) {
+        setStatus(err.message || "មានបញ្ហាភ្ជាប់ទៅ AI Server", "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✨ សម្រួលពាក្យ & បកប្រែ (EN + ចិន)";
+      }
+    }
+
+    function renderBusinessResult(t) {
+      const area = document.getElementById("bizResultArea");
+      area.innerHTML = `
+        <div class="section-card" style="border-color:rgba(245,158,11,0.45);background:rgba(245,158,11,0.06);">
+          <div class="section-title">
+            <span>🇰🇭 សម្រួលពាក្យជាភាសាខ្មែរ (Polished Khmer)</span>
+            <button class="btn btn-ghost btn-sm" id="copyKmBtn">📋 Copy</button>
+          </div>
+          <div style="font-size:15px;font-weight:700;color:var(--text);line-height:1.5;"></div>
+          <div id="bizAdviceText" style="font-size:13px;color:#fcd34d;line-height:1.5;margin-top:4px;"></div>
+        </div>
+
+        <div class="section-card" style="border-color:rgba(59,130,246,0.45);">
+          <div class="section-title">
+            <span>🇬🇧 Business English (${bizPlatform === "telegram" ? "Telegram" : "WeChat"})</span>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-ghost btn-sm" id="speakBizEnBtn">🔊 ស្ដាប់</button>
+              <button class="btn btn-primary btn-sm" id="copyEnBtn">📋 Copy EN</button>
+            </div>
+          </div>
+          <div id="bizEnText" style="font-size:15px;font-weight:700;color:#dbeafe;line-height:1.55;"></div>
+        </div>
+
+        <div class="section-card" style="border-color:rgba(16,185,129,0.45);">
+          <div class="section-title">
+            <span>🇨🇳 商务中文 (${bizPlatform === "telegram" ? "Telegram" : "WeChat"})</span>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-ghost btn-sm" id="speakBizZhBtn">🔊 ស្ដាប់ចិន</button>
+              <button class="btn btn-emerald btn-sm" id="copyZhBtn">📋 Copy 中文</button>
+            </div>
+          </div>
+          <div id="bizZhText" style="font-size:16px;font-weight:700;color:#d1fae5;line-height:1.6;"></div>
+          <div id="bizPinyinText" style="font-size:12.5px;color:#fcd34d;"></div>
+        </div>
+
+        <div id="bizQuickRepliesBox" class="section-card hidden">
+          <div class="section-title"><span>💡 ពាក្យតបណែនាំរហ័ស (Quick Replies)</span></div>
+          <div id="bizQuickRepliesList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+      `;
+
+      area.querySelector(".section-card div:nth-child(2)").textContent = t.polishedKhmer || "";
+      document.getElementById("bizAdviceText").textContent = t.khmerAdvice ? `💡 ណែនាំ៖ ${t.khmerAdvice}` : "";
+      document.getElementById("bizEnText").textContent = t.businessEnglish || "";
+      document.getElementById("bizZhText").textContent = t.businessChinese || "";
+      document.getElementById("bizPinyinText").textContent = t.chinesePinyin ? `🗣️ Pinyin: ${t.chinesePinyin}` : "";
+
+      document.getElementById("copyKmBtn").onclick = () => copyText(t.polishedKhmer, "ភាសាខ្មែរ");
+      document.getElementById("copyEnBtn").onclick = () => copyText(t.businessEnglish, "Business English");
+      document.getElementById("copyZhBtn").onclick = () => copyText(t.businessChinese, "商务中文");
+      document.getElementById("speakBizEnBtn").onclick = () => speakText(t.businessEnglish, "en-US");
+      document.getElementById("speakBizZhBtn").onclick = () => speakText(t.businessChinese, "zh-CN");
+
+      if (t.quickReplies && t.quickReplies.length) {
+        const qBox = document.getElementById("bizQuickRepliesBox");
+        qBox.classList.remove("hidden");
+        const qList = document.getElementById("bizQuickRepliesList");
+        t.quickReplies.forEach((qr) => {
+          const row = document.createElement("div");
+          row.className = "vocab-item";
+          row.style.flexDirection = "column";
+          row.style.alignItems = "stretch";
+          row.innerHTML = `
+            <div style="font-weight:700;font-size:13px;color:#93c5fd;"></div>
+            <div class="qr-en" style="font-size:13.5px;margin-top:2px;"></div>
+            <div class="qr-zh" style="font-size:14px;color:#6ee7b7;margin-top:2px;"></div>
+            <div style="display:flex;gap:6px;margin-top:6px;">
+              <button class="btn btn-ghost btn-sm c-en">📋 Copy EN</button>
+              <button class="btn btn-ghost btn-sm c-zh">📋 Copy 中文</button>
+            </div>
+          `;
+          row.querySelector("div:first-child").textContent = qr.labelKm || "Quick Reply";
+          row.querySelector(".qr-en").textContent = `🇬🇧 ${qr.english}`;
+          row.querySelector(".qr-zh").textContent = `🇨🇳 ${qr.chinese}`;
+          row.querySelector(".c-en").onclick = () => copyText(qr.english, "EN Quick Reply");
+          row.querySelector(".c-zh").onclick = () => copyText(qr.chinese, "ZH Quick Reply");
+          qList.appendChild(row);
+        });
+      }
+    }
+
+    document.getElementById("bizTranslateBtn").addEventListener("click", runBusinessTranslate);
+    document.getElementById("bizClearBtn").addEventListener("click", () => {
+      document.getElementById("bizInput").value = "";
+      document.getElementById("bizResultArea").innerHTML = "";
+    });
+    document.getElementById("bizMicBtn").addEventListener("click", () => {
+      if (!recognition) {
+        setStatus("Browser នេះមិនគាំទ្រម៉ៃក្រូហ្វូនទេ — សូមវាយអក្សរជំនួស!", "error");
+        return;
+      }
+      recognition.lang = "km-KH";
+      setStatus("🎤 កំពុងស្ដាប់ភាសាខ្មែរ... និយាយសារពាណិជ្ជកម្មរបស់បង!");
+      recognition.onresult = (e) => {
+        const txt = e.results[0]?.[0]?.transcript || "";
+        if (txt.trim()) {
+          document.getElementById("bizInput").value = txt.trim();
+          runBusinessTranslate();
+        }
+      };
+      try { recognition.start(); } catch {}
+    });
+
+    // ==================== BOOTSTRAP ====================
+    (async function init() {
+      try {
+        const [memRes, swRes] = await Promise.all([
+          fetch(`/api/memory?userId=${encodeURIComponent(userId)}`),
+          fetch(`/api/saved-words?userId=${encodeURIComponent(userId)}`),
+        ]);
+        const mem = await memRes.json();
+        savedWords = (await swRes.json()).words || [];
+        updateProfileUI(mem.profile);
+        appendChatMessage({
+          fromUser: false,
+          text: "សួស្តី! ខ្ញុំជាមិត្តភក្តិហាត់និយាយរបស់អ្នក។ Hi! Tap 🎤 to speak or choose a Lesson Book to practice!",
+          speakLanguage: "en-US",
+        });
+        await loadBooks();
+      } catch (err) {
+        setStatus("មិនអាចភ្ជាប់ទៅ Backend បានទេ", "error");
+      }
+    })();
   </script>
 </body>
 </html>

@@ -25,10 +25,89 @@ data class LearnerProfile(
     val level: String = "Absolute Beginner",
     val totalTurns: Int = 0,
     val streakDays: Int = 0,
+    val xp: Int = 0,
+    val todayTurns: Int = 0,
+    val dailyGoalTurns: Int = 10,
+    val completedBooksCount: Int = 0,
     val correctionsCount: Int = 0,
     val repeatSuccessCount: Int = 0,
     val grammarScore: Int = 0,
     val vocabularyScore: Int = 0,
+)
+
+data class LessonBookSummary(
+    val id: String,
+    val bookNumber: Int,
+    val level: String,
+    val category: String,
+    val categoryKm: String,
+    val icon: String,
+    val titleEn: String,
+    val titleKm: String,
+    val subtitleKm: String,
+    val estimatedMinutes: Int,
+    val linkedMissionId: String,
+    val dialogueCount: Int,
+    val vocabCount: Int,
+    val phraseBankCount: Int = 0,
+    val completed: Boolean,
+    val practicedCount: Int,
+)
+
+data class BookPhraseItem(
+    val id: String,
+    val index: Int,
+    val english: String,
+    val khmer: String,
+    val pronunciationHint: String,
+)
+
+data class BookPhrasesPageResult(
+    val bookId: String,
+    val totalInBook: Int,
+    val totalMatched: Int,
+    val page: Int,
+    val totalPages: Int,
+    val phrases: List<BookPhraseItem>,
+)
+
+data class DialogueLine(
+    val speaker: String,
+    val speakerName: String,
+    val english: String,
+    val khmer: String,
+    val pronunciationHint: String,
+)
+
+data class VocabItem(
+    val english: String,
+    val khmer: String,
+    val pronunciationHint: String,
+)
+
+data class GrammarTip(
+    val titleEn: String,
+    val titleKm: String,
+    val explanationKm: String,
+    val examples: List<String>,
+)
+
+data class LessonBookDetail(
+    val id: String,
+    val bookNumber: Int,
+    val level: String,
+    val categoryKm: String,
+    val icon: String,
+    val titleEn: String,
+    val titleKm: String,
+    val subtitleKm: String,
+    val dialogue: List<DialogueLine>,
+    val keyVocabulary: List<VocabItem>,
+    val grammarTip: GrammarTip,
+    val practicedLines: Set<Int>,
+    val completed: Boolean,
+    val phraseBankCount: Int = 0,
+    val linkedMission: RoleplayMission?,
 )
 
 data class ChatTurnResult(
@@ -106,6 +185,74 @@ data class ListeningQuizResult(
     val questions: List<ListeningQuestion>,
 )
 
+data class Vocab100LessonSummary(
+    val id: String,
+    val lessonNumber: Int,
+    val level: String,
+    val icon: String,
+    val titleEn: String,
+    val titleKm: String,
+    val subtitleKm: String,
+    val totalWords: Int,
+    val learnedCount: Int,
+    val masteredCount: Int,
+    val dueCount: Int,
+)
+
+data class Vocab100Word(
+    val id: String,
+    val index: Int,
+    val english: String,
+    val khmer: String,
+    val ipa: String,
+    val pronunciationHint: String,
+    val exampleEn: String,
+    val exampleKm: String,
+    val box: Int,
+    val mastered: Boolean,
+    val reviewCount: Int,
+)
+
+data class ReviewQueueItem(
+    val wordId: String,
+    val english: String,
+    val khmer: String,
+    val ipa: String,
+    val pronunciationHint: String,
+    val exampleEn: String,
+    val box: Int,
+    val mastered: Boolean,
+)
+
+data class ReviewQueueResult(
+    val queue: List<ReviewQueueItem>,
+    val isStarterBatch: Boolean,
+    val totalTracked: Int,
+    val masteredCount: Int,
+)
+
+data class BusinessQuickTemplate(
+    val id: String,
+    val labelKm: String,
+    val sampleKm: String,
+)
+
+data class BusinessQuickReply(
+    val labelKm: String,
+    val english: String,
+    val chinese: String,
+)
+
+data class BusinessTranslationResult(
+    val detectedLanguage: String,
+    val polishedKhmer: String,
+    val khmerAdvice: String,
+    val businessEnglish: String,
+    val businessChinese: String,
+    val chinesePinyin: String,
+    val quickReplies: List<BusinessQuickReply>,
+)
+
 class ApiClient(private val baseUrl: String) {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val client = OkHttpClient.Builder()
@@ -117,10 +264,15 @@ class ApiClient(private val baseUrl: String) {
     private fun parseProfile(obj: JSONObject?): LearnerProfile {
         if (obj == null) return LearnerProfile()
         val scores = obj.optJSONObject("scores")
+        val completedArr = obj.optJSONArray("completedLessonIds")
         return LearnerProfile(
             level = obj.optString("level", "Absolute Beginner"),
             totalTurns = obj.optInt("totalTurns", 0),
             streakDays = obj.optInt("streakDays", 0),
+            xp = obj.optInt("xp", 0),
+            todayTurns = obj.optInt("todayTurns", 0),
+            dailyGoalTurns = obj.optInt("dailyGoalTurns", 10),
+            completedBooksCount = completedArr?.length() ?: 0,
             correctionsCount = obj.optInt("correctionsCount", 0),
             repeatSuccessCount = obj.optInt("repeatSuccessCount", 0),
             grammarScore = scores?.optInt("grammar", 0) ?: 0,
@@ -454,6 +606,450 @@ class ApiClient(private val baseUrl: String) {
                 val raw = response.body?.string().orEmpty()
                 if (!response.isSuccessful) throw IOException("Server error (${response.code})")
                 parseProfile(JSONObject(raw).optJSONObject("profile"))
+            }
+        }
+    }
+
+    suspend fun fetchBooks(
+        userId: String,
+        level: String = "ALL",
+        query: String = "",
+    ): Result<List<LessonBookSummary>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val params = buildString {
+                append("?userId=").append(java.net.URLEncoder.encode(userId, "UTF-8"))
+                if (level.isNotBlank() && level != "ALL") {
+                    append("&level=").append(java.net.URLEncoder.encode(level, "UTF-8"))
+                }
+                if (query.isNotBlank()) {
+                    append("&q=").append(java.net.URLEncoder.encode(query, "UTF-8"))
+                }
+            }
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/books$params")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                val arr = JSONObject(raw).getJSONArray("books")
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val b = arr.getJSONObject(i)
+                        add(
+                            LessonBookSummary(
+                                id = b.optString("id"),
+                                bookNumber = b.optInt("bookNumber", i + 1),
+                                level = b.optString("level", "A1"),
+                                category = b.optString("category"),
+                                categoryKm = b.optString("categoryKm"),
+                                icon = b.optString("icon", "📘"),
+                                titleEn = b.optString("titleEn"),
+                                titleKm = b.optString("titleKm"),
+                                subtitleKm = b.optString("subtitleKm"),
+                                estimatedMinutes = b.optInt("estimatedMinutes", 5),
+                                linkedMissionId = b.optString("linkedMissionId"),
+                                dialogueCount = b.optInt("dialogueCount", 0),
+                                vocabCount = b.optInt("vocabCount", 0),
+                                phraseBankCount = b.optInt("phraseBankCount", 0),
+                                completed = b.optBoolean("completed", false),
+                                practicedCount = b.optInt("practicedCount", 0),
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun fetchBookDetail(bookId: String, userId: String): Result<LessonBookDetail> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/books/$bookId?userId=${java.net.URLEncoder.encode(userId, "UTF-8")}")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                val root = JSONObject(raw)
+                val b = root.getJSONObject("book")
+                val prog = root.optJSONObject("progress")
+                val practicedArr = prog?.optJSONArray("practicedLines")
+                val practicedSet = buildSet {
+                    if (practicedArr != null) {
+                        for (i in 0 until practicedArr.length()) add(practicedArr.optInt(i))
+                    }
+                }
+                val dArr = b.getJSONArray("dialogue")
+                val dialogue = buildList {
+                    for (i in 0 until dArr.length()) {
+                        val d = dArr.getJSONObject(i)
+                        add(
+                            DialogueLine(
+                                speaker = d.optString("speaker", "A"),
+                                speakerName = d.optString("speakerName"),
+                                english = d.optString("english"),
+                                khmer = d.optString("khmer"),
+                                pronunciationHint = d.optString("pronunciationHint"),
+                            )
+                        )
+                    }
+                }
+                val vArr = b.getJSONArray("keyVocabulary")
+                val vocab = buildList {
+                    for (i in 0 until vArr.length()) {
+                        val v = vArr.getJSONObject(i)
+                        add(
+                            VocabItem(
+                                english = v.optString("english"),
+                                khmer = v.optString("khmer"),
+                                pronunciationHint = v.optString("pronunciationHint"),
+                            )
+                        )
+                    }
+                }
+                val gObj = b.getJSONObject("grammarTip")
+                val exArr = gObj.optJSONArray("examples")
+                val examples = buildList {
+                    if (exArr != null) {
+                        for (i in 0 until exArr.length()) add(exArr.optString(i))
+                    }
+                }
+                val mObj = root.optJSONObject("linkedMission")
+                val linkedMission = if (mObj != null) {
+                    val hintsArr = mObj.optJSONArray("hintPhrases")
+                    val hints = buildList {
+                        if (hintsArr != null) {
+                            for (j in 0 until hintsArr.length()) add(hintsArr.optString(j))
+                        }
+                    }
+                    RoleplayMission(
+                        id = mObj.optString("id"),
+                        titleEn = mObj.optString("titleEn"),
+                        titleKm = mObj.optString("titleKm"),
+                        goalKm = mObj.optString("goalKm"),
+                        starterEn = mObj.optString("starterEn"),
+                        starterKm = mObj.optString("starterKm"),
+                        hintPhrases = hints,
+                    )
+                } else null
+
+                LessonBookDetail(
+                    id = b.optString("id"),
+                    bookNumber = b.optInt("bookNumber", 1),
+                    level = b.optString("level", "A1"),
+                    categoryKm = b.optString("categoryKm"),
+                    icon = b.optString("icon", "📘"),
+                    titleEn = b.optString("titleEn"),
+                    titleKm = b.optString("titleKm"),
+                    subtitleKm = b.optString("subtitleKm"),
+                    dialogue = dialogue,
+                    keyVocabulary = vocab,
+                    grammarTip = GrammarTip(
+                        titleEn = gObj.optString("titleEn"),
+                        titleKm = gObj.optString("titleKm"),
+                        explanationKm = gObj.optString("explanationKm"),
+                        examples = examples,
+                    ),
+                    practicedLines = practicedSet,
+                    completed = prog?.optBoolean("completed", false) ?: false,
+                    phraseBankCount = b.optInt("phraseBankCount", 0),
+                    linkedMission = linkedMission,
+                )
+            }
+        }
+    }
+
+    suspend fun fetchBookPhrases(
+        bookId: String,
+        page: Int = 1,
+        limit: Int = 20,
+        query: String = "",
+        random: Boolean = false,
+    ): Result<BookPhrasesPageResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val params = buildString {
+                append("?page=").append(page).append("&limit=").append(limit)
+                if (query.isNotBlank()) append("&q=").append(java.net.URLEncoder.encode(query, "UTF-8"))
+                if (random) append("&random=true")
+            }
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/books/$bookId/phrases$params")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                val root = JSONObject(raw)
+                val arr = root.getJSONArray("phrases")
+                val list = buildList {
+                    for (i in 0 until arr.length()) {
+                        val p = arr.getJSONObject(i)
+                        add(
+                            BookPhraseItem(
+                                id = p.optString("id"),
+                                index = p.optInt("index", i + 1),
+                                english = p.optString("english"),
+                                khmer = p.optString("khmer"),
+                                pronunciationHint = p.optString("pronunciationHint"),
+                            )
+                        )
+                    }
+                }
+                BookPhrasesPageResult(
+                    bookId = root.optString("bookId", bookId),
+                    totalInBook = root.optInt("totalInBook", list.size),
+                    totalMatched = root.optInt("totalMatched", list.size),
+                    page = root.optInt("page", 1),
+                    totalPages = root.optInt("totalPages", 1),
+                    phrases = list,
+                )
+            }
+        }
+    }
+
+    suspend fun recordLessonProgress(
+        userId: String,
+        bookId: String,
+        lineIndex: Int? = null,
+        score: Int = 0,
+        completed: Boolean = false,
+    ): Result<LearnerProfile> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject()
+                .put("userId", userId)
+                .put("bookId", bookId)
+                .put("score", score)
+                .put("completed", completed)
+            if (lineIndex != null) payload.put("lineIndex", lineIndex)
+
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/lesson-progress")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                parseProfile(JSONObject(raw).optJSONObject("profile"))
+            }
+        }
+    }
+
+    suspend fun fetchVocab100Lessons(userId: String): Result<List<Vocab100LessonSummary>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/vocab-lessons?userId=${java.net.URLEncoder.encode(userId, "UTF-8")}")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                val arr = JSONObject(raw).getJSONArray("lessons")
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val l = arr.getJSONObject(i)
+                        add(
+                            Vocab100LessonSummary(
+                                id = l.optString("id"),
+                                lessonNumber = l.optInt("lessonNumber", i + 1),
+                                level = l.optString("level", "A1"),
+                                icon = l.optString("icon", "🔥"),
+                                titleEn = l.optString("titleEn"),
+                                titleKm = l.optString("titleKm"),
+                                subtitleKm = l.optString("subtitleKm"),
+                                totalWords = l.optInt("totalWords", 100),
+                                learnedCount = l.optInt("learnedCount", 0),
+                                masteredCount = l.optInt("masteredCount", 0),
+                                dueCount = l.optInt("dueCount", 0),
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun fetchVocab100Words(lessonId: String, userId: String): Result<List<Vocab100Word>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/vocab-lessons/$lessonId?userId=${java.net.URLEncoder.encode(userId, "UTF-8")}")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                val arr = JSONObject(raw).getJSONArray("words")
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val w = arr.getJSONObject(i)
+                        add(
+                            Vocab100Word(
+                                id = w.optString("id"),
+                                index = w.optInt("index", i + 1),
+                                english = w.optString("english"),
+                                khmer = w.optString("khmer"),
+                                ipa = w.optString("ipa"),
+                                pronunciationHint = w.optString("pronunciationHint"),
+                                exampleEn = w.optString("exampleEn"),
+                                exampleKm = w.optString("exampleKm"),
+                                box = w.optInt("box", 0),
+                                mastered = w.optBoolean("mastered", false),
+                                reviewCount = w.optInt("reviewCount", 0),
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun fetchReviewQueue(userId: String): Result<ReviewQueueResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/review-queue?userId=${java.net.URLEncoder.encode(userId, "UTF-8")}")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                val root = JSONObject(raw)
+                val arr = root.optJSONArray("queue")
+                val list = buildList {
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val item = arr.getJSONObject(i)
+                            add(
+                                ReviewQueueItem(
+                                    wordId = item.optString("wordId"),
+                                    english = item.optString("english"),
+                                    khmer = item.optString("khmer"),
+                                    ipa = item.optString("ipa"),
+                                    pronunciationHint = item.optString("pronunciationHint"),
+                                    exampleEn = item.optString("exampleEn"),
+                                    box = item.optInt("box", 0),
+                                    mastered = item.optBoolean("mastered", false),
+                                )
+                            )
+                        }
+                    }
+                }
+                ReviewQueueResult(
+                    queue = list,
+                    isStarterBatch = root.optBoolean("isStarterBatch", false),
+                    totalTracked = root.optInt("totalTracked", 0),
+                    masteredCount = root.optInt("masteredCount", 0),
+                )
+            }
+        }
+    }
+
+    suspend fun submitVocabReview(
+        userId: String,
+        wordId: String,
+        english: String,
+        khmer: String,
+        ipa: String = "",
+        pronunciationHint: String = "",
+        exampleEn: String = "",
+        rating: String = "good",
+        score: Int? = null,
+    ): Result<LearnerProfile> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject()
+                .put("userId", userId)
+                .put("wordId", wordId)
+                .put("english", english)
+                .put("khmer", khmer)
+                .put("ipa", ipa)
+                .put("pronunciationHint", pronunciationHint)
+                .put("exampleEn", exampleEn)
+                .put("rating", rating)
+            if (score != null) payload.put("score", score)
+
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/vocab-review")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                parseProfile(JSONObject(raw).optJSONObject("profile"))
+            }
+        }
+    }
+
+    suspend fun fetchBusinessTemplates(): Result<List<BusinessQuickTemplate>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/business-templates")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                val arr = JSONObject(raw).getJSONArray("templates")
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val t = arr.getJSONObject(i)
+                        add(
+                            BusinessQuickTemplate(
+                                id = t.optString("id"),
+                                labelKm = t.optString("labelKm"),
+                                sampleKm = t.optString("sampleKm"),
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun translateBusinessMessage(
+        text: String,
+        tone: String = "wechat_chat",
+        platform: String = "wechat",
+    ): Result<BusinessTranslationResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject()
+                .put("text", text)
+                .put("tone", tone)
+                .put("platform", platform)
+                .toString()
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/business-translate")
+                .post(payload.toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    val msg = runCatching { JSONObject(raw).optString("error") }.getOrNull()
+                    throw IOException(if (!msg.isNullOrBlank()) msg else "Server error (${response.code})")
+                }
+                val t = JSONObject(raw).getJSONObject("translation")
+                val qrArr = t.optJSONArray("quickReplies")
+                val replies = buildList {
+                    if (qrArr != null) {
+                        for (i in 0 until qrArr.length()) {
+                            val q = qrArr.getJSONObject(i)
+                            add(
+                                BusinessQuickReply(
+                                    labelKm = q.optString("labelKm"),
+                                    english = q.optString("english"),
+                                    chinese = q.optString("chinese"),
+                                )
+                            )
+                        }
+                    }
+                }
+                BusinessTranslationResult(
+                    detectedLanguage = t.optString("detectedLanguage", "mixed"),
+                    polishedKhmer = t.optString("polishedKhmer"),
+                    khmerAdvice = t.optString("khmerAdvice"),
+                    businessEnglish = t.optString("businessEnglish"),
+                    businessChinese = t.optString("businessChinese"),
+                    chinesePinyin = t.optString("chinesePinyin"),
+                    quickReplies = replies,
+                )
             }
         }
     }

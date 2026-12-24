@@ -217,3 +217,172 @@ test("GET /api/missions and /api/saved-words CRUD work end-to-end", async () => 
     await srv.close();
   }
 });
+
+test("GET /api/books, /api/books/:id and POST /api/lesson-progress work end-to-end", async () => {
+  const srv = await startTestServer();
+  try {
+    const listRes = await fetch(`${srv.baseUrl}/api/books?userId=book-user`);
+    assert.equal(listRes.status, 200);
+    const listData = await listRes.json();
+    assert.equal(listData.books.length, 12);
+
+    const filterRes = await fetch(`${srv.baseUrl}/api/books?level=A1&q=coffee`);
+    assert.equal(filterRes.status, 200);
+    const filterData = await filterRes.json();
+    assert.equal(filterData.books.length, 1);
+    assert.equal(filterData.books[0].id, "book_coffee");
+
+    const detailRes = await fetch(`${srv.baseUrl}/api/books/book_coffee?userId=book-user`);
+    assert.equal(detailRes.status, 200);
+    const detailData = await detailRes.json();
+    assert.equal(detailData.book.id, "book_coffee");
+    assert.ok(detailData.book.dialogue.length >= 6);
+    assert.ok(detailData.book.keyVocabulary.length >= 5);
+    assert.equal(detailData.linkedMission.id, "coffee_shop");
+
+    const progRes = await fetch(`${srv.baseUrl}/api/lesson-progress`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId: "book-user",
+        bookId: "book_coffee",
+        lineIndex: 1,
+        score: 95,
+        completed: true,
+      }),
+    });
+    assert.equal(progRes.status, 200);
+    const progData = await progRes.json();
+    assert.equal(progData.progress.completed, true);
+    assert.deepEqual(progData.progress.practicedLines, [1]);
+    assert.equal(progData.progress.bestScore, 95);
+    assert.ok(progData.profile.xp >= 60);
+    assert.ok(progData.profile.completedLessonIds.includes("book_coffee"));
+  } finally {
+    await srv.close();
+  }
+});
+
+test("100-word lessons and Spaced Repetition SRS review queue work end-to-end", async () => {
+  const srv = await startTestServer();
+  try {
+    const listRes = await fetch(`${srv.baseUrl}/api/vocab-lessons?userId=srs-user`);
+    assert.equal(listRes.status, 200);
+    const listData = await listRes.json();
+    assert.equal(listData.lessons.length, 3);
+    assert.equal(listData.lessons[0].totalWords, 100);
+    assert.equal(listData.lessons[1].totalWords, 100);
+    assert.equal(listData.lessons[2].totalWords, 100);
+
+    const detailRes = await fetch(`${srv.baseUrl}/api/vocab-lessons/v100_daily_core?userId=srs-user`);
+    assert.equal(detailRes.status, 200);
+    const detailData = await detailRes.json();
+    assert.equal(detailData.words.length, 100);
+    assert.equal(detailData.words[0].english, "Hello");
+
+    const revRes = await fetch(`${srv.baseUrl}/api/vocab-review`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId: "srs-user",
+        wordId: "v1_001",
+        english: "Hello",
+        khmer: "សួស្តី",
+        rating: "again",
+      }),
+    });
+    assert.equal(revRes.status, 200);
+    const revData = await revRes.json();
+    assert.equal(revData.review.box, 1);
+
+    const queueRes = await fetch(`${srv.baseUrl}/api/review-queue?userId=srs-user`);
+    assert.equal(queueRes.status, 200);
+    const queueData = await queueRes.json();
+    assert.equal(queueData.isStarterBatch, false);
+    assert.equal(queueData.due.length, 1);
+    assert.equal(queueData.due[0].wordId, "v1_001");
+  } finally {
+    await srv.close();
+  }
+});
+
+test("GET /api/books/:id/phrases delivers 10,000+ bilingual practice phrases across all 12 books", async () => {
+  const srv = await startTestServer();
+  try {
+    const booksRes = await fetch(`${srv.baseUrl}/api/books?userId=pb-user`);
+    assert.equal(booksRes.status, 200);
+    const booksData = await booksRes.json();
+    assert.ok(booksData.totalPhraseBankCount >= 10000, `Expected >= 10000 phrases, got ${booksData.totalPhraseBankCount}`);
+    for (const b of booksData.books) {
+      assert.ok(b.phraseBankCount >= 500, `Book ${b.id} has only ${b.phraseBankCount} phrases`);
+    }
+
+    const pageRes = await fetch(`${srv.baseUrl}/api/books/book_coffee/phrases?page=1&limit=20`);
+    assert.equal(pageRes.status, 200);
+    const pageData = await pageRes.json();
+    assert.equal(pageData.phrases.length, 20);
+    assert.ok(pageData.totalInBook >= 1000);
+
+    const randRes = await fetch(`${srv.baseUrl}/api/books/book_interview/phrases?random=true&limit=15`);
+    assert.equal(randRes.status, 200);
+    const randData = await randRes.json();
+    assert.equal(randData.phrases.length, 15);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("GET /api/business-templates and POST /api/business-translate work end-to-end", async () => {
+  const mockFetch = async () => ({
+    ok: true,
+    json: async () => ({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  detectedLanguage: "khmer",
+                  polishedKhmer: "សួស្តីបង បើខ្ញុំកុម្ម៉ង់ចំនួនច្រើន តើអាចជួយផ្ដល់តម្លៃពិសេសបានទេ?",
+                  khmerAdvice: "គួរសរសេររបៀបនេះ ព្រោះបង្ហាញពីបំណងសហការរយៈពេលវែង ធ្វើឱ្យដៃគូងាយបញ្ចុះតម្លៃ។",
+                  businessEnglish: "Hi! If we place a bulk order, could you offer us your best wholesale price? We're looking for a long-term partner.",
+                  businessChinese: "您好！如果我们批量下单，可以给个最优惠的批发价吗？我们希望能长期合作。",
+                  chinesePinyin: "Nín hǎo! Rúguǒ wǒmen pīliàng xiàdān, kěyǐ gěi gè zuì yōuhuì de pīfājià ma?",
+                  quickReplies: [
+                    { labelKm: "សួរ MOQ", english: "What's your MOQ?", chinese: "起订量是多少？" },
+                  ],
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    }),
+  });
+
+  const srv = await startTestServer({ apiKey: "test-key", fetchImpl: mockFetch });
+  try {
+    const tplRes = await fetch(`${srv.baseUrl}/api/business-templates`);
+    assert.equal(tplRes.status, 200);
+    const tplData = await tplRes.json();
+    assert.ok(tplData.templates.length >= 6);
+
+    const trRes = await fetch(`${srv.baseUrl}/api/business-translate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text: "បើទិញច្រើនចុះថ្លៃអត់បង?",
+        tone: "negotiation",
+        platform: "wechat",
+      }),
+    });
+    assert.equal(trRes.status, 200);
+    const trData = await trRes.json();
+    assert.equal(trData.translation.detectedLanguage, "khmer");
+    assert.ok(trData.translation.businessEnglish.includes("wholesale"));
+    assert.ok(trData.translation.businessChinese.includes("批量下单"));
+    assert.equal(trData.translation.quickReplies.length, 1);
+  } finally {
+    await srv.close();
+  }
+});

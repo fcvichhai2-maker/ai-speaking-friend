@@ -57,6 +57,19 @@ class VoiceController(
             onVoiceError("Voice pack for $languageTag is not installed on this device.")
             return
         }
+        // Prefer highest-quality native-speaker voice available on the device for this locale
+        runCatching {
+            val bestVoice = tts?.voices
+                ?.filter { v ->
+                    v.locale.language.equals(locale.language, ignoreCase = true) &&
+                        (locale.country.isBlank() || v.locale.country.equals(locale.country, ignoreCase = true)) &&
+                        !v.isNetworkConnectionRequired
+                }
+                ?.maxByOrNull { it.quality }
+            if (bestVoice != null) {
+                tts?.voice = bestVoice
+            }
+        }
         tts?.setSpeechRate(speechRate.coerceIn(0.5f, 1.5f))
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
     }

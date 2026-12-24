@@ -39,13 +39,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.aispeakingfriend.app.data.ApiClient
+import com.aispeakingfriend.app.data.BookPhraseItem
+import com.aispeakingfriend.app.data.BookPhrasesPageResult
+import com.aispeakingfriend.app.data.BusinessQuickTemplate
+import com.aispeakingfriend.app.data.BusinessTranslationResult
 import com.aispeakingfriend.app.data.DailyLessonResult
 import com.aispeakingfriend.app.data.DailyWordItem
+import com.aispeakingfriend.app.data.DialogueLine
 import com.aispeakingfriend.app.data.LearnerProfile
+import com.aispeakingfriend.app.data.LessonBookDetail
+import com.aispeakingfriend.app.data.LessonBookSummary
 import com.aispeakingfriend.app.data.ListeningQuizResult
+import com.aispeakingfriend.app.data.ReviewQueueResult
 import com.aispeakingfriend.app.data.RoleplayMission
 import com.aispeakingfriend.app.data.SavedWordItem
 import com.aispeakingfriend.app.data.SpeakingTestResult
+import com.aispeakingfriend.app.data.Vocab100LessonSummary
+import com.aispeakingfriend.app.data.Vocab100Word
 import com.aispeakingfriend.app.voice.VoiceController
 import kotlinx.coroutines.launch
 
@@ -133,7 +143,7 @@ private fun SpeakingFriendApp() {
     val apiClient = remember { ApiClient(BuildConfig.BACKEND_BASE_URL) }
     val userId = "default-android-user"
 
-    var selectedTab by remember { mutableStateOf(0) } // 0 = Chat, 1 = Daily & Quiz, 2 = Missions & Saved
+    var selectedTab by remember { mutableStateOf(3) } // 3 = Books, 0 = Chat, 1 = Daily & Quiz, 2 = Missions & Saved
     var learningDirection by remember { mutableStateOf("km_to_en") }
     var slowSpeech by remember { mutableStateOf(false) }
     var khmerMicMode by remember { mutableStateOf(false) }
@@ -178,9 +188,41 @@ private fun SpeakingFriendApp() {
     var savedWords by remember { mutableStateOf<List<SavedWordItem>>(emptyList()) }
     var isLoadingHub by remember { mutableStateOf(false) }
 
+    // Lesson Books state
+    var books by remember { mutableStateOf<List<LessonBookSummary>>(emptyList()) }
+    var selectedBook by remember { mutableStateOf<LessonBookDetail?>(null) }
+    var bookPhrasesPage by remember { mutableStateOf<BookPhrasesPageResult?>(null) }
+    var activeBookPhraseTarget by remember { mutableStateOf<BookPhraseItem?>(null) }
+    var bookLevelFilter by remember { mutableStateOf("ALL") }
+    var bookSearchQuery by remember { mutableStateOf("") }
+    var isLoadingBooks by remember { mutableStateOf(false) }
+    var activeBookLineIndex by remember { mutableStateOf<Int?>(null) }
+    var activeBookLineTarget by remember { mutableStateOf<DialogueLine?>(null) }
+    var lastBookLineFeedback by remember { mutableStateOf<String?>(null) }
+
+    // 100-Word Native Shadowing & Daily SRS Review state
+    var practiceSubMode by remember { mutableStateOf(0) } // 0 = 100 Words, 1 = Daily Review, 2 = Daily & Test, 3 = Quiz
+    var vocab100Lessons by remember { mutableStateOf<List<Vocab100LessonSummary>>(emptyList()) }
+    var activeVocab100Id by remember { mutableStateOf("v100_daily_core") }
+    var vocab100Words by remember { mutableStateOf<List<Vocab100Word>>(emptyList()) }
+    var isLoadingVocab100 by remember { mutableStateOf(false) }
+    var activeShadowWord by remember { mutableStateOf<Vocab100Word?>(null) }
+    var lastShadowFeedback by remember { mutableStateOf<String?>(null) }
+    var reviewQueue by remember { mutableStateOf<ReviewQueueResult?>(null) }
+    var isLoadingReview by remember { mutableStateOf(false) }
+
+    // Business Translator (KH <-> EN <-> ZH) state
+    var bizInputText by remember { mutableStateOf("") }
+    var bizPlatform by remember { mutableStateOf("wechat") }
+    var bizTone by remember { mutableStateOf("wechat_chat") }
+    var bizTemplates by remember { mutableStateOf<List<BusinessQuickTemplate>>(emptyList()) }
+    var bizResult by remember { mutableStateOf<BusinessTranslationResult?>(null) }
+    var isLoadingBiz by remember { mutableStateOf(false) }
+
     val speechRate = if (slowSpeech) 0.75f else 1.0f
     val activeRecognitionLang = when {
-        selectedTab == 1 -> "en-US"
+        selectedTab == 4 -> "km-KH"
+        selectedTab == 1 || selectedTab == 3 -> "en-US"
         khmerMicMode -> "km-KH"
         learningDirection == "en_to_km" -> "km-KH"
         else -> "en-US"
@@ -239,10 +281,90 @@ private fun SpeakingFriendApp() {
         }
     }
 
+    fun loadBooks(level: String = bookLevelFilter, query: String = bookSearchQuery) {
+        scope.launch {
+            isLoadingBooks = true
+            errorBanner = null
+            apiClient.fetchBooks(userId, level, query)
+                .onSuccess { books = it }
+                .onFailure { err -> errorBanner = err.message ?: "Unable to load lesson books." }
+            isLoadingBooks = false
+        }
+    }
+
+    fun loadBookPhrases(bookId: String, page: Int = 1, query: String = "", random: Boolean = false) {
+        scope.launch {
+            apiClient.fetchBookPhrases(bookId, page, 20, query, random)
+                .onSuccess { bookPhrasesPage = it }
+                .onFailure { err -> errorBanner = err.message ?: "Unable to load practice phrases." }
+        }
+    }
+
+    fun openBook(bookId: String) {
+        scope.launch {
+            isLoadingBooks = true
+            errorBanner = null
+            lastBookLineFeedback = null
+            bookPhrasesPage = null
+            apiClient.fetchBookDetail(bookId, userId)
+                .onSuccess {
+                    selectedBook = it
+                    loadBookPhrases(bookId, 1, "", false)
+                }
+                .onFailure { err -> errorBanner = err.message ?: "Unable to open lesson book." }
+            isLoadingBooks = false
+        }
+    }
+
+    fun loadVocab100(lessonId: String = activeVocab100Id) {
+        scope.launch {
+            isLoadingVocab100 = true
+            errorBanner = null
+            activeVocab100Id = lessonId
+            apiClient.fetchVocab100Lessons(userId).onSuccess { vocab100Lessons = it }
+            apiClient.fetchVocab100Words(lessonId, userId)
+                .onSuccess { vocab100Words = it }
+                .onFailure { err -> errorBanner = err.message ?: "Unable to load 100-word lesson." }
+            isLoadingVocab100 = false
+        }
+    }
+
+    fun loadReviewQueue() {
+        scope.launch {
+            isLoadingReview = true
+            errorBanner = null
+            apiClient.fetchReviewQueue(userId)
+                .onSuccess { reviewQueue = it }
+                .onFailure { err -> errorBanner = err.message ?: "Unable to load review queue." }
+            isLoadingReview = false
+        }
+    }
+
+    fun runBusinessTranslate() {
+        val clean = bizInputText.trim()
+        if (clean.isEmpty() || isLoadingBiz) return
+        scope.launch {
+            isLoadingBiz = true
+            errorBanner = null
+            apiClient.translateBusinessMessage(clean, bizTone, bizPlatform)
+                .onSuccess {
+                    bizResult = it
+                    statusBanner = "✅ បកប្រែ និងសម្រួលពាក្យរួចរាល់! ចុច 📋 Copy ដើម្បីផ្ញើក្នុង WeChat/Telegram"
+                }
+                .onFailure { err -> errorBanner = err.message ?: "Unable to translate business message." }
+            isLoadingBiz = false
+        }
+    }
+
     LaunchedEffect(selectedTab) {
         statusBanner = null
-        if (selectedTab == 1 && dailyLesson == null) {
-            loadDailyTopic()
+        if (selectedTab == 3 && books.isEmpty()) {
+            loadBooks()
+        } else if (selectedTab == 4 && bizTemplates.isEmpty()) {
+            scope.launch { apiClient.fetchBusinessTemplates().onSuccess { bizTemplates = it } }
+        } else if (selectedTab == 1) {
+            if (vocab100Words.isEmpty()) loadVocab100()
+            if (dailyLesson == null) loadDailyTopic()
         } else if (selectedTab == 2) {
             loadMissionsAndSaved()
         }
@@ -288,7 +410,76 @@ private fun SpeakingFriendApp() {
 
     handleSpokenOrTyped = { rawText ->
         val clean = rawText.trim()
-        if (selectedTab == 1 && activeTestWord != null) {
+        if (selectedTab == 4 && clean.isNotEmpty()) {
+            bizInputText = clean
+            runBusinessTranslate()
+        } else if (selectedTab == 3 && activeBookPhraseTarget != null) {
+            val targetP = activeBookPhraseTarget!!
+            activeBookPhraseTarget = null
+            scope.launch {
+                apiClient.evaluateSpeakingTest(userId, targetP.english, clean)
+                    .onSuccess { res ->
+                        profile = res.profile
+                        lastBookLineFeedback = "អ្នកនិយាយ៖ \"$clean\"\n${res.feedbackKm}"
+                        apiClient.submitVocabReview(
+                            userId = userId,
+                            wordId = targetP.id,
+                            english = targetP.english,
+                            khmer = targetP.khmer,
+                            pronunciationHint = targetP.pronunciationHint,
+                            score = res.score,
+                        ).onSuccess { updated -> profile = updated }
+                    }
+                    .onFailure { err -> errorBanner = err.message ?: "Unable to evaluate phrase." }
+            }
+        } else if (selectedTab == 3 && activeBookLineTarget != null && selectedBook != null) {
+            val targetLine = activeBookLineTarget!!
+            val lineIdx = activeBookLineIndex ?: 0
+            val bookId = selectedBook!!.id
+            activeBookLineIndex = null
+            activeBookLineTarget = null
+            scope.launch {
+                apiClient.evaluateSpeakingTest(userId, targetLine.english, clean)
+                    .onSuccess { res ->
+                        profile = res.profile
+                        lastBookLineFeedback = "អ្នកនិយាយ៖ \"$clean\"\n${res.feedbackKm}"
+                        if (res.passed) {
+                            apiClient.recordLessonProgress(userId, bookId, lineIdx, res.score, false)
+                                .onSuccess { updated ->
+                                    profile = updated
+                                    selectedBook = selectedBook?.copy(
+                                        practicedLines = selectedBook!!.practicedLines + lineIdx
+                                    )
+                                }
+                        }
+                    }
+                    .onFailure { err -> errorBanner = err.message ?: "Unable to evaluate line." }
+            }
+        } else if (selectedTab == 1 && practiceSubMode == 0 && activeShadowWord != null) {
+            val targetWord = activeShadowWord!!
+            activeShadowWord = null
+            scope.launch {
+                apiClient.evaluateSpeakingTest(userId, targetWord.english, clean)
+                    .onSuccess { res ->
+                        profile = res.profile
+                        lastShadowFeedback = "អ្នកនិយាយ៖ \"$clean\"\n${res.feedbackKm}"
+                        apiClient.submitVocabReview(
+                            userId = userId,
+                            wordId = targetWord.id,
+                            english = targetWord.english,
+                            khmer = targetWord.khmer,
+                            ipa = targetWord.ipa,
+                            pronunciationHint = targetWord.pronunciationHint,
+                            exampleEn = targetWord.exampleEn,
+                            score = res.score,
+                        ).onSuccess { updated ->
+                            profile = updated
+                            loadVocab100(activeVocab100Id)
+                        }
+                    }
+                    .onFailure { err -> errorBanner = err.message ?: "Unable to evaluate word." }
+            }
+        } else if (selectedTab == 1 && activeTestWord != null) {
             testDraftText = clean
             submitSpeakingTest(activeTestWord!!, clean)
         } else if (clean.isNotEmpty() && !isSending) {
@@ -415,7 +606,7 @@ private fun SpeakingFriendApp() {
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        "🔥 ${profile.streakDays}d • ${profile.level} • ⭐ ${savedWords.size}",
+                        "🔥 ${profile.streakDays}d • ⚡ ${profile.xp} XP • 📚 ${profile.completedBooksCount}/12",
                         style = MaterialTheme.typography.bodySmall,
                         color = AccentAmber,
                     )
@@ -454,15 +645,17 @@ private fun SpeakingFriendApp() {
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Distinct Colored 3-Tab Pill Bar
+        // Distinct Colored 5-Tab Pill Bar
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             val tabItems = listOf(
+                Triple(3, "📚 សៀវភៅ", AccentCyan),
                 Triple(0, "💬 សន្ទនា", AccentBlue),
-                Triple(1, "📖 ពាក្យ & តេស្ត", AccentEmerald),
-                Triple(2, "🎯 បេសកកម្ម", AccentPurple),
+                Triple(1, "📖 តេស្ត", AccentEmerald),
+                Triple(2, "🎯 ពាក្យ", AccentPurple),
+                Triple(4, "💼 បកប្រែ", AccentAmber),
             )
             tabItems.forEach { (index, label, color) ->
                 val isSelected = selectedTab == index
@@ -470,14 +663,14 @@ private fun SpeakingFriendApp() {
                     onClick = { selectedTab = index },
                     modifier = Modifier.weight(1f).height(40.dp),
                     shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isSelected) color else CardDark,
-                        contentColor = if (isSelected) Color.White else TextMuted,
+                        contentColor = if (isSelected && (color == AccentAmber || color == AccentCyan)) Color.Black else if (isSelected) Color.White else TextMuted,
                     ),
                     border = BorderStroke(1.dp, if (isSelected) color else BorderSubtle),
                 ) {
-                    Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
@@ -517,6 +710,95 @@ private fun SpeakingFriendApp() {
         Spacer(modifier = Modifier.height(8.dp))
 
         when (selectedTab) {
+            4 -> {
+                BusinessTranslatorTab(
+                    inputText = bizInputText,
+                    platform = bizPlatform,
+                    tone = bizTone,
+                    templates = bizTemplates,
+                    result = bizResult,
+                    isLoading = isLoadingBiz,
+                    onInputChange = { bizInputText = it },
+                    onPlatformChange = { bizPlatform = it },
+                    onToneChange = { bizTone = it },
+                    onTranslate = { runBusinessTranslate() },
+                    onSpeakInput = { triggerMic() },
+                    onSpeakText = { txt, lang -> voiceController.speak(txt, lang, speechRate) },
+                    onCopied = { msg -> statusBanner = msg },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            3 -> {
+                BooksTabContent(
+                    profile = profile,
+                    books = books,
+                    selectedBook = selectedBook,
+                    bookPhrasesPage = bookPhrasesPage,
+                    selectedLevel = bookLevelFilter,
+                    searchQuery = bookSearchQuery,
+                    isLoading = isLoadingBooks,
+                    activePracticeLineIndex = activeBookLineIndex,
+                    lastLineFeedback = lastBookLineFeedback,
+                    onLevelChange = { lvl ->
+                        bookLevelFilter = lvl
+                        loadBooks(lvl, bookSearchQuery)
+                    },
+                    onSearchChange = { q ->
+                        bookSearchQuery = q
+                        loadBooks(bookLevelFilter, q)
+                    },
+                    onOpenBook = { id -> openBook(id) },
+                    onCloseBook = {
+                        selectedBook = null
+                        bookPhrasesPage = null
+                        activeBookLineIndex = null
+                        activeBookLineTarget = null
+                        activeBookPhraseTarget = null
+                        loadBooks()
+                    },
+                    onLoadBookPhrases = { id, page, q, random -> loadBookPhrases(id, page, q, random) },
+                    onSpeakText = { txt -> voiceController.speak(txt, "en-US", speechRate) },
+                    onPracticeLine = { idx, line ->
+                        activeBookPhraseTarget = null
+                        activeBookLineIndex = idx
+                        activeBookLineTarget = line
+                        lastBookLineFeedback = "🎤 កំពុងស្ដាប់... សូមនិយាយថា៖ \"${line.english}\""
+                        triggerMic()
+                    },
+                    onPracticePhrase = { p ->
+                        activeBookLineIndex = null
+                        activeBookLineTarget = null
+                        activeBookPhraseTarget = p
+                        lastBookLineFeedback = "🎤 កំពុងស្ដាប់... និយាយថា៖ \"${p.english}\""
+                        triggerMic()
+                    },
+                    onSaveWord = { en, km, pron -> saveWordToBook(en, km, pron) },
+                    onCompleteBook = { id ->
+                        scope.launch {
+                            apiClient.recordLessonProgress(userId, id, null, 100, true)
+                                .onSuccess { updated ->
+                                    profile = updated
+                                    selectedBook = selectedBook?.copy(completed = true)
+                                    statusBanner = "🎉 អបអរសាទរ! បងបានបញ្ចប់មេរៀននេះ (+50 XP)!"
+                                }
+                                .onFailure { err -> errorBanner = err.message ?: "Unable to complete book." }
+                        }
+                    },
+                    onStartMission = { m ->
+                        activeMission = m
+                        pendingRepeatTarget = null
+                        messages = messages + ChatMessage(
+                            id = System.currentTimeMillis(),
+                            fromUser = false,
+                            text = "🎯 ${m.titleKm}\n${m.starterEn}\n${m.starterKm}",
+                            speakLanguage = "en-US",
+                        )
+                        voiceController.speak(m.starterEn, "en-US", speechRate)
+                        selectedTab = 0
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
             0 -> {
                 // Active Roleplay Mission Banner
                 val mission = activeMission
@@ -700,43 +982,108 @@ private fun SpeakingFriendApp() {
             }
 
             1 -> {
-                // Daily Words, Speaking Test & Listening Quiz Tab
-                Row(
+                // 100-Word Native Shadowing, Daily SRS Review, Daily Words & Listening Quiz Tab
+                LazyRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Button(
-                        onClick = { showListeningQuiz = false },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (!showListeningQuiz) AccentEmerald else CardDark,
-                            contentColor = if (!showListeningQuiz) Color.White else TextMuted,
-                        ),
-                        border = BorderStroke(1.dp, if (!showListeningQuiz) AccentEmerald else BorderSubtle),
-                    ) {
-                        Text("📖 ពាក្យ & តេស្តនិយាយ", fontWeight = FontWeight.Bold)
-                    }
-                    Button(
-                        onClick = {
-                            showListeningQuiz = true
-                            loadListeningQuiz(dailyLesson?.topicId.orEmpty())
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (showListeningQuiz) AccentCyan else CardDark,
-                            contentColor = if (showListeningQuiz) Color.Black else TextMuted,
-                        ),
-                        border = BorderStroke(1.dp, if (showListeningQuiz) AccentCyan else BorderSubtle),
-                    ) {
-                        Text("🎧 តេស្តស្ដាប់", fontWeight = FontWeight.Bold)
+                    val modes = listOf(
+                        Triple(0, "🔥 ១០០ ពាក្យ", AccentAmber),
+                        Triple(1, "🧠 រំលឹកប្រចាំថ្ងៃ", AccentPurple),
+                        Triple(2, "📖 ប្រយោគ/តេស្ត", AccentEmerald),
+                        Triple(3, "🎧 Quiz ស្ដាប់", AccentCyan),
+                    )
+                    items(modes) { (modeIdx, label, color) ->
+                        val active = practiceSubMode == modeIdx
+                        FilterChip(
+                            selected = active,
+                            onClick = {
+                                practiceSubMode = modeIdx
+                                showListeningQuiz = modeIdx == 3
+                                when (modeIdx) {
+                                    0 -> if (vocab100Words.isEmpty()) loadVocab100()
+                                    1 -> loadReviewQueue()
+                                    2 -> if (dailyLesson == null) loadDailyTopic()
+                                    3 -> loadListeningQuiz(dailyLesson?.topicId.orEmpty())
+                                }
+                            },
+                            label = { Text(label, fontWeight = FontWeight.Bold) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = CardDark,
+                                labelColor = TextMuted,
+                                selectedContainerColor = color,
+                                selectedLabelColor = if (color == AccentAmber || color == AccentCyan) Color.Black else Color.White,
+                            ),
+                        )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                if (showListeningQuiz) {
+                if (practiceSubMode == 0) {
+                    Vocab100Section(
+                        lessons = vocab100Lessons,
+                        activeLessonId = activeVocab100Id,
+                        words = vocab100Words,
+                        isLoading = isLoadingVocab100,
+                        lastFeedback = lastShadowFeedback,
+                        onSelectLesson = { id -> loadVocab100(id) },
+                        onSpeak = { txt -> voiceController.speak(txt, "en-US", speechRate) },
+                        onShadowWord = { w ->
+                            activeShadowWord = w
+                            lastShadowFeedback = "🎤 កំពុងស្ដាប់... និយាយពាក្យ៖ \"${w.english}\""
+                            triggerMic()
+                        },
+                        onMemorizeWord = { w ->
+                            scope.launch {
+                                apiClient.submitVocabReview(
+                                    userId = userId,
+                                    wordId = w.id,
+                                    english = w.english,
+                                    khmer = w.khmer,
+                                    ipa = w.ipa,
+                                    pronunciationHint = w.pronunciationHint,
+                                    exampleEn = w.exampleEn,
+                                    rating = "good",
+                                ).onSuccess { updated ->
+                                    profile = updated
+                                    statusBanner = "✅ បានរក្សាទុក \"${w.english}\" ចូលកាលវិភាគរំលឹក (+10 XP)"
+                                    loadVocab100(activeVocab100Id)
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                } else if (practiceSubMode == 1) {
+                    DailyReviewSection(
+                        queueResult = reviewQueue,
+                        isLoading = isLoadingReview,
+                        onSpeak = { txt -> voiceController.speak(txt, "en-US", speechRate) },
+                        onRateWord = { item, rating ->
+                            scope.launch {
+                                apiClient.submitVocabReview(
+                                    userId = userId,
+                                    wordId = item.wordId,
+                                    english = item.english,
+                                    khmer = item.khmer,
+                                    ipa = item.ipa,
+                                    pronunciationHint = item.pronunciationHint,
+                                    exampleEn = item.exampleEn,
+                                    rating = rating,
+                                ).onSuccess { updated ->
+                                    profile = updated
+                                    statusBanner = if (rating == "again") "🔁 នឹងរំលឹក \"${item.english}\" ម្ដងទៀត!" else "✅ ល្អណាស់! (+10 XP)"
+                                    loadReviewQueue()
+                                }
+                            }
+                        },
+                        onGoToVocab100 = {
+                            practiceSubMode = 0
+                            loadVocab100()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                } else if (showListeningQuiz) {
                     val quiz = listeningQuiz
                     if (isLoadingDaily && quiz == null) {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {

@@ -28,6 +28,13 @@ function createDefaultProfile(userId, learningDirection = "km_to_en") {
     totalTurns: 0,
     streakDays: 0,
     lastPracticeDate: "",
+    xp: 0,
+    dailyGoalTurns: 10,
+    todayTurns: 0,
+    todayDate: "",
+    completedLessonIds: [],
+    lessonProgress: {}, // bookId -> { practicedLines: number[], completed: boolean, bestScore: number }
+    wordReviews: {}, // wordId -> { wordId, english, khmer, ipa, pronunciationHint, exampleEn, box, intervalDays, nextReviewDate, lastScore, reviewCount, mastered }
     correctionsCount: 0,
     repeatSuccessCount: 0,
     knownVocabulary: [],
@@ -62,6 +69,15 @@ function updateStreak(profile) {
     profile.streakDays = 1;
     profile.lastPracticeDate = today;
   }
+
+  if (profile.todayDate !== today) {
+    profile.todayDate = today;
+    profile.todayTurns = 0;
+  }
+  if (typeof profile.xp !== "number") profile.xp = 0;
+  if (typeof profile.dailyGoalTurns !== "number") profile.dailyGoalTurns = 10;
+  if (!Array.isArray(profile.completedLessonIds)) profile.completedLessonIds = [];
+  if (!profile.lessonProgress || typeof profile.lessonProgress !== "object") profile.lessonProgress = {};
 }
 
 export class MemoryStore {
@@ -106,7 +122,15 @@ export class MemoryStore {
       this.db.profiles[userId] = createDefaultProfile(userId, learningDirection);
       await this.save();
     }
-    return this.db.profiles[userId];
+    const p = this.db.profiles[userId];
+    if (typeof p.xp !== "number") p.xp = 0;
+    if (typeof p.dailyGoalTurns !== "number") p.dailyGoalTurns = 10;
+    if (typeof p.todayTurns !== "number") p.todayTurns = 0;
+    if (typeof p.todayDate !== "string") p.todayDate = "";
+    if (!Array.isArray(p.completedLessonIds)) p.completedLessonIds = [];
+    if (!p.lessonProgress || typeof p.lessonProgress !== "object") p.lessonProgress = {};
+    if (!p.wordReviews || typeof p.wordReviews !== "object") p.wordReviews = {};
+    return p;
   }
 
   async getConversation(userId, limit = 12) {
@@ -139,6 +163,8 @@ export class MemoryStore {
 
     profile.totalTurns += 1;
     updateStreak(profile);
+    profile.todayTurns += 1;
+    profile.xp += hasCorrection ? 10 : 15;
 
     if (hasCorrection) {
       profile.correctionsCount += 1;
@@ -205,9 +231,53 @@ export class MemoryStore {
   async recordRepeatAttempt(userId, improved) {
     const profile = await this.getOrCreateProfile(userId);
     updateStreak(profile);
+    profile.todayTurns += 1;
     if (improved) {
       profile.repeatSuccessCount += 1;
+      profile.xp += 15;
+    } else {
+      profile.xp += 5;
     }
+    profile.updatedAt = new Date().toISOString();
+    await this.save();
+    return profile;
+  }
+
+  async recordLessonProgress(userId, { bookId, lineIndex = null, score = 0, completed = false }) {
+    const profile = await this.getOrCreateProfile(userId);
+    updateStreak(profile);
+
+    const cleanId = String(bookId || "").trim().slice(0, 64);
+    if (!cleanId) return profile;
+
+    if (!profile.lessonProgress[cleanId]) {
+      profile.lessonProgress[cleanId] = {
+        practicedLines: [],
+        completed: false,
+        bestScore: 0,
+      };
+    }
+
+    const entry = profile.lessonProgress[cleanId];
+    if (typeof lineIndex === "number" && Number.isInteger(lineIndex) && lineIndex >= 0) {
+      if (!entry.practicedLines.includes(lineIndex)) {
+        entry.practicedLines.push(lineIndex);
+        profile.xp += 10;
+        profile.todayTurns += 1;
+      }
+    }
+    if (typeof score === "number" && score > (entry.bestScore || 0)) {
+      entry.bestScore = Math.min(100, Math.max(0, Math.round(score)));
+    }
+    if (completed && !entry.completed) {
+      entry.completed = true;
+      if (!profile.completedLessonIds.includes(cleanId)) {
+        profile.completedLessonIds.push(cleanId);
+      }
+      profile.xp += 50;
+      profile.todayTurns += 1;
+    }
+
     profile.updatedAt = new Date().toISOString();
     await this.save();
     return profile;
@@ -240,6 +310,95 @@ export class MemoryStore {
       await this.save();
     }
     return profile.savedWords;
+  }
+
+  async recordWordReview(
+    userId,
+    { wordId, english, khmer = "", ipa = "", pronunciationHint = "", exampleEn = "", rating = "good", score = null }
+  ) {
+    const profile = await this.getOrCreateProfile(userId);
+    updateStreak(profile);
+    if (!profile.wordReviews || typeof profile.wordReviews !== "object") {
+      profile.wordReviews = {};
+    }
+
+    const cleanId = String(wordId || "").trim().slice(0, 64);
+    if (!cleanId) return { profile, review: null };
+
+    const prev = profile.wordReviews[cleanId] || {
+      wordId: cleanId,
+      english: String(english || "").trim().slice(0, 120),
+      khmer: String(khmer || "").trim().slice(0, 200),
+      ipa: String(ipa || "").trim().slice(0, 80),
+      pronunciationHint: String(pronunciationHint || "").trim().slice(0, 160),
+      exampleEn: String(exampleEn || "").trim().slice(0, 220),
+      box: 0,
+      intervalDays: 0,
+      nextReviewDate: getCambodiaDateString(0),
+      lastScore: 0,
+      reviewCount: 0,
+      mastered: false,
+    };
+
+    const effectiveRating =
+      typeof score === "number"
+        ? score >= 90
+          ? "easy"
+          : score >= 75
+            ? "good"
+            : "again"
+        : rating;
+
+    const INTERVALS = { 1: 1, 2: 2, 3: 4, 4: 7, 5: 14 };
+    let nextBox = prev.box || 0;
+    if (effectiveRating === "again") {
+      nextBox = 1;
+    } else if (effectiveRating === "easy") {
+      nextBox = Math.min(5, Math.max(2, nextBox + 2));
+    } else {
+      nextBox = Math.min(5, nextBox + 1);
+    }
+
+    const intervalDays = effectiveRating === "again" ? 0 : INTERVALS[nextBox] || 1;
+    const nextReviewDate = getCambodiaDateString(intervalDays);
+
+    const updated = {
+      ...prev,
+      english: String(english || prev.english).trim().slice(0, 120),
+      khmer: String(khmer || prev.khmer).trim().slice(0, 200),
+      ipa: String(ipa || prev.ipa).trim().slice(0, 80),
+      pronunciationHint: String(pronunciationHint || prev.pronunciationHint).trim().slice(0, 160),
+      exampleEn: String(exampleEn || prev.exampleEn).trim().slice(0, 220),
+      box: nextBox,
+      intervalDays,
+      nextReviewDate,
+      lastScore: typeof score === "number" ? Math.round(score) : prev.lastScore,
+      reviewCount: (prev.reviewCount || 0) + 1,
+      mastered: nextBox >= 5,
+      lastReviewedAt: new Date().toISOString(),
+    };
+
+    profile.wordReviews[cleanId] = updated;
+    profile.todayTurns += 1;
+    profile.xp += effectiveRating === "easy" ? 15 : effectiveRating === "good" ? 10 : 5;
+    profile.updatedAt = new Date().toISOString();
+    await this.save();
+    return { profile, review: updated };
+  }
+
+  async getDueWordReviews(userId) {
+    const profile = await this.getOrCreateProfile(userId);
+    const today = getCambodiaDateString(0);
+    const all = Object.values(profile.wordReviews || {});
+    const due = all
+      .filter((r) => !r.nextReviewDate || r.nextReviewDate <= today)
+      .sort((a, b) => (a.box || 0) - (b.box || 0));
+    return {
+      today,
+      due,
+      totalTracked: all.length,
+      masteredCount: all.filter((r) => r.mastered).length,
+    };
   }
 
   async removeSavedWord(userId, wordId) {
