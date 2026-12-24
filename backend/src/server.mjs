@@ -31,6 +31,20 @@ import {
   extractUploadedText,
   splitIntoPracticeSentences,
 } from "./docParser.mjs";
+import { createTraceId, ERROR_CODES, mapErrorToCode } from "./errorCodes.mjs";
+
+const APP_RELEASE_INFO = {
+  latestVersionCode: 8,
+  latestVersionName: "2.2.0",
+  minSupportedVersionCode: 1,
+  forceUpdate: false,
+  downloadUrl:
+    process.env.APK_DOWNLOAD_URL ||
+    "https://github.com/fcvichhai2-maker/ai-speaking-friend/releases/download/latest/ai-speaking-friend-latest.apk",
+  releasePageUrl: "https://github.com/fcvichhai2-maker/ai-speaking-friend/releases/latest",
+  releaseNotesKm:
+    "v2.2.0: ប្រព័ន្ធសុវត្ថិភាពខ្ពស់ (R8 Obfuscation + Rate Limit), កូដបញ្ជាក់បញ្ហា [ERR-xxxx], Auto-Update, អាប់ឡូត File (Word/Note), 12 សៀវភៅ (25,435 ឃ្លា), 300 ពាក្យ + SRS, និងបកប្រែពាណិជ្ជកម្ម KH-EN-ចិន!",
+};
 
 function loadEnvFile(envPath = resolve(process.cwd(), ".env")) {
   try {
@@ -55,14 +69,42 @@ loadEnvFile();
 
 const MAX_BODY_BYTES = 32 * 1024;
 
+const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+  "X-XSS-Protection": "1; mode=block",
+  "Permissions-Policy": "geolocation=(), camera=()",
+};
+
 function sendJson(res, statusCode, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(statusCode, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(body),
-    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+    ...SECURITY_HEADERS,
   });
   res.end(body);
+}
+
+function createRateLimiter({ windowMs = 60_000, maxRequests = 120 } = {}) {
+  const buckets = new Map();
+  return (key) => {
+    const now = Date.now();
+    let b = buckets.get(key);
+    if (!b || now > b.resetAt) {
+      b = { count: 0, resetAt: now + windowMs };
+      buckets.set(key, b);
+    }
+    b.count += 1;
+    if (buckets.size > 5000) {
+      for (const [k, v] of buckets.entries()) {
+        if (now > v.resetAt) buckets.delete(k);
+      }
+    }
+    return b.count <= maxRequests;
+  };
 }
 
 function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
@@ -106,15 +148,21 @@ export function createAppServer({
   fetchImpl = fetch,
 } = {}) {
   const store = new MemoryStore(resolve(dataFile));
+  const checkApiRate = createRateLimiter({ windowMs: 60_000, maxRequests: 150 });
+  const checkAiRate = createRateLimiter({ windowMs: 60_000, maxRequests: 30 });
 
   return http.createServer(async (req, res) => {
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
     const method = req.method || "GET";
+    const clientIp =
+      String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "local")
+        .split(",")[0]
+        .trim();
 
     try {
       if (method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
         const html = readFileSync(resolve(fileURLToPath(new URL("../public/index.html", import.meta.url))));
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...SECURITY_HEADERS });
         return res.end(html);
       }
 
@@ -122,14 +170,42 @@ export function createAppServer({
         return sendJson(res, 200, {
           status: "ok",
           service: "ai-speaking-friend-backend",
+          version: APP_RELEASE_INFO.latestVersionName,
           aiConfigured: Boolean(apiKey),
           model,
           timestamp: new Date().toISOString(),
         });
       }
 
+      if (method === "GET" && url.pathname === "/api/app-version") {
+        return sendJson(res, 200, APP_RELEASE_INFO);
+      }
+
+      if (url.pathname.startsWith("/api/") && !checkApiRate(clientIp)) {
+        return sendJson(res, 429, {
+          error: ERROR_CODES.RATE_LIMITED.km,
+          errorCode: ERROR_CODES.RATE_LIMITED.code,
+          traceId: createTraceId(),
+        });
+      }
+
+      if (
+        (url.pathname === "/api/chat-turn" || url.pathname === "/api/business-translate") &&
+        !checkAiRate(clientIp)
+      ) {
+        return sendJson(res, 429, {
+          error: ERROR_CODES.RATE_LIMITED.km,
+          errorCode: ERROR_CODES.RATE_LIMITED.code,
+          traceId: createTraceId(),
+        });
+      }
+
       if (!isAuthorized(req, appClientToken)) {
-        return sendJson(res, 401, { error: "Unauthorized" });
+        return sendJson(res, 401, {
+          error: "Unauthorized",
+          errorCode: ERROR_CODES.UNAUTHORIZED.code,
+          traceId: createTraceId(),
+        });
       }
 
       if (method === "GET" && url.pathname === "/api/memory") {
@@ -538,13 +614,25 @@ export function createAppServer({
         return sendJson(res, 200, { tutor, profile: updatedProfile });
       }
 
-      return sendJson(res, 404, { error: "Not found" });
+      return sendJson(res, 404, {
+        error: "Not found",
+        errorCode: ERROR_CODES.NOT_FOUND.code,
+        traceId: createTraceId(),
+      });
     } catch (err) {
       const status = Number(err?.statusCode) || 500;
       const code = err?.code || "INTERNAL_ERROR";
+      const mapped = mapErrorToCode(err, url.pathname);
+      const traceId = createTraceId();
+      if (status >= 500) {
+        console.error(`[${mapped.code}] [${traceId}] ${method} ${url.pathname}:`, err?.message || err);
+      }
       return sendJson(res, status, {
-        error: status >= 500 ? err.message || "Internal server error" : err.message,
+        error: status >= 500 ? `${mapped.km} [${mapped.code}]` : err.message || mapped.km,
         code,
+        errorCode: mapped.code,
+        traceId,
+        where: url.pathname,
       });
     }
   });

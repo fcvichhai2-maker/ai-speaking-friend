@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -43,3 +46,15 @@ jobs:
         with:
           name: ai-speaking-friend-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish Latest APK Release for Auto-Update
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk ai-speaking-friend-latest.apk
+          gh release delete latest --yes || true
+          git push origin :refs/tags/latest || true
+          gh release create latest ai-speaking-friend-latest.apk \
+            --title "AI Speaking Friend Latest APK" \
+            --notes "Automatic latest build from commit ${{ github.sha }}" \
+            --latest

@@ -749,9 +749,21 @@
     const statusText = document.getElementById("statusText");
     const levelText = document.getElementById("levelText");
 
-    function setStatus(text, type = "") {
-      statusText.textContent = text;
+    function setStatus(text, type = "", errorCode = "") {
+      const display = type === "error" && errorCode && !String(text).includes("ERR-")
+        ? `[${errorCode}] ${text}`
+        : type === "error" && !String(text).includes("ERR-")
+          ? `[ERR-1001] ${text}`
+          : text;
+      statusText.textContent = display;
       statusBar.className = "status-bar" + (type ? ` ${type}` : "");
+      const tag = document.getElementById("repeatTag");
+      if (type === "error") {
+        tag.innerHTML = `<button class="btn btn-ghost btn-sm" id="copyErrCodeBtn" style="padding:2px 8px;font-size:11px;">📋 Copy Code</button>`;
+        document.getElementById("copyErrCodeBtn").onclick = () => copyText(display, "Error Code");
+      } else {
+        tag.textContent = "";
+      }
     }
 
     function loadVoices() {

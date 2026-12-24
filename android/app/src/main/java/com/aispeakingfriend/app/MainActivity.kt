@@ -1,8 +1,10 @@
 package com.aispeakingfriend.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -34,11 +36,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.aispeakingfriend.app.data.ApiClient
+import com.aispeakingfriend.app.data.AppVersionInfo
 import com.aispeakingfriend.app.data.BookPhraseItem
 import com.aispeakingfriend.app.data.BookPhrasesPageResult
 import com.aispeakingfriend.app.data.BusinessQuickTemplate
@@ -170,6 +175,14 @@ private fun SpeakingFriendApp() {
     var isSending by remember { mutableStateOf(false) }
     var errorBanner by remember { mutableStateOf<String?>(null) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
+    var availableUpdate by remember { mutableStateOf<AppVersionInfo?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    val clipboardManager = LocalClipboardManager.current
+
+    fun reportError(code: String, detail: String?) {
+        val msg = detail?.takeIf { it.isNotBlank() } ?: "មានបញ្ហាមិនរំពឹងទុក"
+        errorBanner = if (msg.contains("ERR-")) msg else "[$code] $msg"
+    }
     var pendingRepeatTarget by remember { mutableStateOf<String?>(null) }
 
     // Daily words, speaking test & listening quiz state
@@ -269,6 +282,12 @@ private fun SpeakingFriendApp() {
         apiClient.fetchProfile(userId).onSuccess { profile = it }
         apiClient.fetchSavedWords(userId).onSuccess { savedWords = it }
         apiClient.fetchUploadedDocs(userId).onSuccess { uploadedDocs = it }
+        apiClient.fetchAppVersion().onSuccess { info ->
+            if (info.latestVersionCode > BuildConfig.VERSION_CODE) {
+                availableUpdate = info
+                showUpdateDialog = true
+            }
+        }
     }
 
     fun loadDailyTopic(topicId: String = "") {
@@ -727,19 +746,119 @@ private fun SpeakingFriendApp() {
             }
         }
 
+        if (showUpdateDialog && availableUpdate != null) {
+            val upd = availableUpdate!!
+            AlertDialog(
+                onDismissRequest = { if (!upd.forceUpdate) showUpdateDialog = false },
+                containerColor = CardDark,
+                title = {
+                    Text(
+                        "🚀 មាន Version ថ្មី (v${upd.latestVersionName})!",
+                        color = AccentEmerald,
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Version បច្ចុប្បន្ន៖ v${BuildConfig.VERSION_NAME} → ថ្មី៖ v${upd.latestVersionName}",
+                            color = AccentAmber,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            upd.releaseNotesKm,
+                            color = TextPrimary,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            runCatching {
+                                val target = upd.downloadUrl.ifBlank { upd.releasePageUrl }
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
+                            }.onFailure {
+                                reportError("ERR-8001", "មិនអាចបើក Link អាប់ដេតបានទេ")
+                            }
+                            showUpdateDialog = false
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentEmerald, contentColor = Color.Black),
+                    ) {
+                        Text("⬇️ អាប់ដេតឥឡូវនេះ", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    if (!upd.forceUpdate) {
+                        TextButton(onClick = { showUpdateDialog = false }) {
+                            Text("ពេលក្រោយ", color = TextMuted)
+                        }
+                    }
+                },
+            )
+        }
+
+        if (availableUpdate != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0E2F24)),
+                border = BorderStroke(1.dp, AccentEmerald),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "🚀 មាន Version ថ្មី v${availableUpdate!!.latestVersionName}!",
+                        color = Color(0xFFA7F3D0),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Button(
+                        onClick = { showUpdateDialog = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentEmerald, contentColor = Color.Black),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    ) {
+                        Text("អាប់ដេត", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
         if (errorBanner != null) {
             Spacer(modifier = Modifier.height(6.dp))
             Card(
                 shape = RoundedCornerShape(12.dp),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF3F1116)),
                 border = BorderStroke(1.dp, AccentRed),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    text = errorBanner.orEmpty(),
-                    color = Color(0xFFFECACA),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(10.dp),
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val formattedErr = if (errorBanner.orEmpty().contains("ERR-")) errorBanner.orEmpty() else "[ERR-1001] ${errorBanner.orEmpty()}"
+                    Text(
+                        text = formattedErr,
+                        color = Color(0xFFFECACA),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = {
+                            clipboardManager.setText(AnnotatedString(formattedErr))
+                            statusBanner = "📋 បាន Copy កូដបញ្ហាហើយ! ផ្ញើមកខ្ញុំដើម្បីជួសជុលភ្លាម!"
+                        },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        Text("📋 Copy", color = AccentAmber, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
 

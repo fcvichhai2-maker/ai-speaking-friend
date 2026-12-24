@@ -438,3 +438,28 @@ test("Upload Note (.txt) & Word (.docx) files and check word-by-word speaking er
     await srv.close();
   }
 });
+
+test("GET /api/app-version, security headers, and structured ERR-xxxx codes work", async () => {
+  const srv = await startTestServer({ apiKey: "", groqApiKey: "", openRouterApiKey: "" });
+  try {
+    const vRes = await fetch(`${srv.baseUrl}/api/app-version`);
+    assert.equal(vRes.status, 200);
+    assert.equal(vRes.headers.get("x-frame-options"), "DENY");
+    assert.equal(vRes.headers.get("x-content-type-options"), "nosniff");
+    const vData = await vRes.json();
+    assert.ok(vData.latestVersionCode >= 8);
+    assert.ok(vData.downloadUrl.includes("releases"));
+
+    const errRes = await fetch(`${srv.baseUrl}/api/chat-turn`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: "u1", userText: "Hello" }),
+    });
+    assert.equal(errRes.status, 503);
+    const errData = await errRes.json();
+    assert.equal(errData.errorCode, "ERR-2001");
+    assert.ok(String(errData.traceId || "").startsWith("TR-"));
+  } finally {
+    await srv.close();
+  }
+});

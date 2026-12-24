@@ -294,6 +294,15 @@ data class DocSentenceCheckResult(
     val profile: LearnerProfile,
 )
 
+data class AppVersionInfo(
+    val latestVersionCode: Int,
+    val latestVersionName: String,
+    val downloadUrl: String,
+    val releasePageUrl: String,
+    val releaseNotesKm: String,
+    val forceUpdate: Boolean,
+)
+
 class ApiClient(private val baseUrl: String) {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val client = OkHttpClient.Builder()
@@ -1264,6 +1273,28 @@ class ApiClient(private val baseUrl: String) {
                     feedbackKm = ev.optString("feedbackKm"),
                     doc = parseDocDetail(root.getJSONObject("doc")),
                     profile = parseProfile(root.optJSONObject("profile")),
+                )
+            }
+        }
+    }
+
+    suspend fun fetchAppVersion(): Result<AppVersionInfo> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/app-version")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("[ERR-8001] Server error (${response.code})")
+                val root = JSONObject(raw)
+                AppVersionInfo(
+                    latestVersionCode = root.optInt("latestVersionCode", 1),
+                    latestVersionName = root.optString("latestVersionName", "1.0.0"),
+                    downloadUrl = root.optString("downloadUrl"),
+                    releasePageUrl = root.optString("releasePageUrl"),
+                    releaseNotesKm = root.optString("releaseNotesKm"),
+                    forceUpdate = root.optBoolean("forceUpdate", false),
                 )
             }
         }
