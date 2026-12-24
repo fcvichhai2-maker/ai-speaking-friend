@@ -36,7 +36,7 @@ jobs:
 
       - name: Build Debug APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon -PBACKEND_BASE_URL="${{ vars.BACKEND_BASE_URL || 'https://ai-speaking-friend-backend.onrender.com' }}"
+        run: gradle assembleDebug --no-daemon -PBACKEND_BASE_URL="${{ vars.BACKEND_BASE_URL || 'https://ai-speaking-friend-backend-59a9.onrender.com' }}"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
