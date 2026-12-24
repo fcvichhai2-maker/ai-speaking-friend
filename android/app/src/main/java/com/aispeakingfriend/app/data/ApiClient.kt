@@ -24,6 +24,7 @@ data class TutorResponse(
 data class LearnerProfile(
     val level: String = "Absolute Beginner",
     val totalTurns: Int = 0,
+    val streakDays: Int = 0,
     val correctionsCount: Int = 0,
     val repeatSuccessCount: Int = 0,
     val grammarScore: Int = 0,
@@ -91,6 +92,20 @@ data class SavedWordItem(
     val pronunciationHint: String,
 )
 
+data class ListeningQuestion(
+    val id: String,
+    val audioEn: String,
+    val correctKm: String,
+    val pronunciationHint: String,
+    val optionsKm: List<String>,
+)
+
+data class ListeningQuizResult(
+    val topicId: String,
+    val titleKm: String,
+    val questions: List<ListeningQuestion>,
+)
+
 class ApiClient(private val baseUrl: String) {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val client = OkHttpClient.Builder()
@@ -105,6 +120,7 @@ class ApiClient(private val baseUrl: String) {
         return LearnerProfile(
             level = obj.optString("level", "Absolute Beginner"),
             totalTurns = obj.optInt("totalTurns", 0),
+            streakDays = obj.optInt("streakDays", 0),
             correctionsCount = obj.optInt("correctionsCount", 0),
             repeatSuccessCount = obj.optInt("repeatSuccessCount", 0),
             grammarScore = scores?.optInt("grammar", 0) ?: 0,
@@ -385,6 +401,59 @@ class ApiClient(private val baseUrl: String) {
                 val raw = response.body?.string().orEmpty()
                 if (!response.isSuccessful) throw IOException("Server error (${response.code})")
                 parseSavedWords(raw)
+            }
+        }
+    }
+
+    suspend fun fetchListeningQuiz(topicId: String = ""): Result<ListeningQuizResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val query = if (topicId.isNotBlank()) "?topic=$topicId" else ""
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/listening-quiz$query")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                val root = JSONObject(raw)
+                val qArr = root.getJSONArray("questions")
+                val questions = buildList {
+                    for (i in 0 until qArr.length()) {
+                        val q = qArr.getJSONObject(i)
+                        val optArr = q.getJSONArray("optionsKm")
+                        val options = buildList {
+                            for (j in 0 until optArr.length()) add(optArr.optString(j))
+                        }
+                        add(
+                            ListeningQuestion(
+                                id = q.optString("id"),
+                                audioEn = q.optString("audioEn"),
+                                correctKm = q.optString("correctKm"),
+                                pronunciationHint = q.optString("pronunciationHint"),
+                                optionsKm = options,
+                            )
+                        )
+                    }
+                }
+                ListeningQuizResult(
+                    topicId = root.optString("topicId"),
+                    titleKm = root.optString("titleKm"),
+                    questions = questions,
+                )
+            }
+        }
+    }
+
+    suspend fun fetchProfile(userId: String): Result<LearnerProfile> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/memory?userId=$userId")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                parseProfile(JSONObject(raw).optJSONObject("profile"))
             }
         }
     }

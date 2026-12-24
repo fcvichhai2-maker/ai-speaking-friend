@@ -26,6 +26,8 @@ function createDefaultProfile(userId, learningDirection = "km_to_en") {
     level: "Absolute Beginner",
     levelIndex: 0,
     totalTurns: 0,
+    streakDays: 0,
+    lastPracticeDate: "",
     correctionsCount: 0,
     repeatSuccessCount: 0,
     knownVocabulary: [],
@@ -41,6 +43,25 @@ function createDefaultProfile(userId, learningDirection = "km_to_en") {
     },
     updatedAt: new Date().toISOString(),
   };
+}
+
+function getCambodiaDateString(offsetDays = 0) {
+  const now = new Date(Date.now() + 7 * 60 * 60 * 1000 + offsetDays * 24 * 60 * 60 * 1000);
+  return now.toISOString().slice(0, 10);
+}
+
+function updateStreak(profile) {
+  const today = getCambodiaDateString(0);
+  const yesterday = getCambodiaDateString(-1);
+  if (profile.lastPracticeDate === today) {
+    if (!profile.streakDays || profile.streakDays < 1) profile.streakDays = 1;
+  } else if (profile.lastPracticeDate === yesterday) {
+    profile.streakDays = (Number(profile.streakDays) || 0) + 1;
+    profile.lastPracticeDate = today;
+  } else {
+    profile.streakDays = 1;
+    profile.lastPracticeDate = today;
+  }
 }
 
 export class MemoryStore {
@@ -117,6 +138,7 @@ export class MemoryStore {
     }
 
     profile.totalTurns += 1;
+    updateStreak(profile);
 
     if (hasCorrection) {
       profile.correctionsCount += 1;
@@ -182,6 +204,7 @@ export class MemoryStore {
 
   async recordRepeatAttempt(userId, improved) {
     const profile = await this.getOrCreateProfile(userId);
+    updateStreak(profile);
     if (improved) {
       profile.repeatSuccessCount += 1;
     }

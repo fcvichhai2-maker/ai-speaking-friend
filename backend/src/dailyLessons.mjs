@@ -272,6 +272,32 @@ export function getDailyLesson(topicId = "") {
   };
 }
 
+export function getListeningQuiz(topicId = "") {
+  const lesson = getDailyLesson(topicId);
+  const allWords = DAILY_TOPICS.flatMap((t) => t.words);
+  const questions = lesson.currentTopic.words.map((word) => {
+    const distractors = allWords
+      .filter((w) => w.id !== word.id && w.khmer !== word.khmer)
+      .sort(() => Math.random() - 0.5)
+      .slice(0, 2)
+      .map((w) => w.khmer);
+    const optionsKm = [word.khmer, ...distractors].sort(() => Math.random() - 0.5);
+    return {
+      id: word.id,
+      audioEn: word.english,
+      correctKm: word.khmer,
+      pronunciationHint: word.pronunciationHint,
+      optionsKm,
+    };
+  });
+
+  return {
+    topicId: lesson.currentTopic.id,
+    titleKm: lesson.currentTopic.titleKm,
+    questions,
+  };
+}
+
 export function evaluateSpeakingTest(targetSentence, spokenAttempt) {
   const normalize = (s) =>
     String(s || "")

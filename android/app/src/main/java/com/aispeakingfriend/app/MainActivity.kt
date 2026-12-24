@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
@@ -35,6 +36,7 @@ import com.aispeakingfriend.app.data.ApiClient
 import com.aispeakingfriend.app.data.DailyLessonResult
 import com.aispeakingfriend.app.data.DailyWordItem
 import com.aispeakingfriend.app.data.LearnerProfile
+import com.aispeakingfriend.app.data.ListeningQuizResult
 import com.aispeakingfriend.app.data.RoleplayMission
 import com.aispeakingfriend.app.data.SavedWordItem
 import com.aispeakingfriend.app.data.SpeakingTestResult
@@ -71,9 +73,10 @@ private fun SpeakingFriendApp() {
     val apiClient = remember { ApiClient(BuildConfig.BACKEND_BASE_URL) }
     val userId = "default-android-user"
 
-    var selectedTab by remember { mutableStateOf(0) } // 0 = Chat, 1 = Daily, 2 = Missions & Saved
+    var selectedTab by remember { mutableStateOf(0) } // 0 = Chat, 1 = Daily & Quiz, 2 = Missions & Saved
     var learningDirection by remember { mutableStateOf("km_to_en") }
     var slowSpeech by remember { mutableStateOf(false) }
+    var khmerMicMode by remember { mutableStateOf(false) } // Toggle 🇰🇭 Khmer vs 🇺🇸 English Mic in Chat
     var profile by remember { mutableStateOf(LearnerProfile()) }
     var messages by remember {
         mutableStateOf(
@@ -96,13 +99,18 @@ private fun SpeakingFriendApp() {
     var statusBanner by remember { mutableStateOf<String?>(null) }
     var pendingRepeatTarget by remember { mutableStateOf<String?>(null) }
 
-    // Daily words & speaking test state
+    // Daily words, speaking test & listening quiz state
     var dailyLesson by remember { mutableStateOf<DailyLessonResult?>(null) }
     var isLoadingDaily by remember { mutableStateOf(false) }
     var activeTestWord by remember { mutableStateOf<DailyWordItem?>(null) }
     var testDraftText by remember { mutableStateOf("") }
     var lastTestResult by remember { mutableStateOf<SpeakingTestResult?>(null) }
     var passedWordIds by remember { mutableStateOf(setOf<String>()) }
+    var showListeningQuiz by remember { mutableStateOf(false) }
+    var listeningQuiz by remember { mutableStateOf<ListeningQuizResult?>(null) }
+    var quizIndex by remember { mutableStateOf(0) }
+    var quizScore by remember { mutableStateOf(0) }
+    var quizSelectedOption by remember { mutableStateOf<String?>(null) }
 
     // Roleplay missions & saved words state
     var missions by remember { mutableStateOf<List<RoleplayMission>>(emptyList()) }
@@ -111,7 +119,18 @@ private fun SpeakingFriendApp() {
     var isLoadingHub by remember { mutableStateOf(false) }
 
     val speechRate = if (slowSpeech) 0.75f else 1.0f
-    val activeRecognitionLang = if (learningDirection == "en_to_km" && selectedTab == 0) "km-KH" else "en-US"
+    val activeRecognitionLang = when {
+        selectedTab == 1 -> "en-US"
+        khmerMicMode -> "km-KH"
+        learningDirection == "en_to_km" -> "km-KH"
+        else -> "en-US"
+    }
+
+    // Load initial profile & saved words count for the streak/progress header
+    LaunchedEffect(Unit) {
+        apiClient.fetchProfile(userId).onSuccess { profile = it }
+        apiClient.fetchSavedWords(userId).onSuccess { savedWords = it }
+    }
 
     fun loadDailyTopic(topicId: String = "") {
         scope.launch {
@@ -120,6 +139,22 @@ private fun SpeakingFriendApp() {
             apiClient.fetchDailyWords(topicId)
                 .onSuccess { dailyLesson = it }
                 .onFailure { err -> errorBanner = err.message ?: "Unable to load daily words." }
+            isLoadingDaily = false
+        }
+    }
+
+    fun loadListeningQuiz(topicId: String = "") {
+        scope.launch {
+            isLoadingDaily = true
+            errorBanner = null
+            apiClient.fetchListeningQuiz(topicId)
+                .onSuccess {
+                    listeningQuiz = it
+                    quizIndex = 0
+                    quizScore = 0
+                    quizSelectedOption = null
+                }
+                .onFailure { err -> errorBanner = err.message ?: "Unable to load listening quiz." }
             isLoadingDaily = false
         }
     }
@@ -294,7 +329,7 @@ private fun SpeakingFriendApp() {
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
-        // Header
+        // Header + Daily Streak & Progress Dashboard
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -303,7 +338,7 @@ private fun SpeakingFriendApp() {
             Column(modifier = Modifier.weight(1f)) {
                 Text("AI Speaking Friend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    "${profile.level} • ${profile.totalTurns} turns",
+                    "🔥 ${profile.streakDays}d • ${profile.level} • ${profile.totalTurns} turns • ⭐ ${savedWords.size}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -426,7 +461,52 @@ private fun SpeakingFriendApp() {
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Quick Helper Chips + Khmer/English Mic Switch
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    item {
+                        FilterChip(
+                            selected = khmerMicMode,
+                            onClick = { khmerMicMode = !khmerMicMode },
+                            label = { Text(if (khmerMicMode) "🎤 ខ្មែរ (KH)" else "🎤 អង់គ្លេស (EN)") },
+                        )
+                    }
+                    item {
+                        AssistChip(
+                            onClick = { handleSpokenOrTyped("សូមពន្យល់ប្រយោគមុនជាភាសាខ្មែរឱ្យច្បាស់បន្តិច") },
+                            label = { Text("ពន្យល់ជាខ្មែរ") },
+                        )
+                    }
+                    item {
+                        AssistChip(
+                            onClick = { handleSpokenOrTyped("សូមឱ្យឧទាហរណ៍ប្រើប្រាស់ ១ ប្រយោគ") },
+                            label = { Text("ឱ្យឧទាហរណ៍ ១") },
+                        )
+                    }
+                    item {
+                        AssistChip(
+                            onClick = { handleSpokenOrTyped("សូមបង្រៀនពាក្យអង់គ្លេសថ្មី ១ ពាក្យប្រចាំថ្ងៃ") },
+                            label = { Text("បង្រៀនពាក្យថ្មី") },
+                        )
+                    }
+                    item {
+                        AssistChip(
+                            onClick = {
+                                val lastAi = messages.lastOrNull { !it.fromUser }
+                                if (lastAi != null) {
+                                    voiceController.speak(lastAi.text, lastAi.speakLanguage, speechRate)
+                                }
+                            },
+                            label = { Text("🔊 ស្ដាប់ម្ដងទៀត") },
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
 
                 // Text fallback + Mic button
                 Row(
@@ -437,7 +517,7 @@ private fun SpeakingFriendApp() {
                     OutlinedTextField(
                         value = draftText,
                         onValueChange = { draftText = it },
-                        placeholder = { Text("វាយជាខ្មែរ ឬអង់គ្លេស...") },
+                        placeholder = { Text(if (khmerMicMode) "និយាយ ឬវាយជាខ្មែរ..." else "វាយជាខ្មែរ ឬអង់គ្លេស...") },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                     )
@@ -465,149 +545,276 @@ private fun SpeakingFriendApp() {
             }
 
             1 -> {
-                // Daily Words & Speaking Test Tab
-                val lesson = dailyLesson
-                if (isLoadingDaily && lesson == null) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                } else if (lesson != null) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(lesson.topics, key = { it.id }) { topic ->
-                            FilterChip(
-                                selected = topic.id == lesson.topicId,
-                                onClick = {
-                                    activeTestWord = null
-                                    lastTestResult = null
-                                    loadDailyTopic(topic.id)
-                                },
-                                label = { Text(topic.titleKm) },
-                            )
+                // Daily Words, Speaking Test & Listening Quiz Tab
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = !showListeningQuiz,
+                        onClick = { showListeningQuiz = false },
+                        label = { Text("📖 ពាក្យ & តេស្តនិយាយ") },
+                    )
+                    FilterChip(
+                        selected = showListeningQuiz,
+                        onClick = {
+                            showListeningQuiz = true
+                            loadListeningQuiz(dailyLesson?.topicId.orEmpty())
+                        },
+                        label = { Text("🎧 តេស្តស្ដាប់") },
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                if (showListeningQuiz) {
+                    val quiz = listeningQuiz
+                    if (isLoadingDaily && quiz == null) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
                         }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    val testWord = activeTestWord
-                    if (testWord != null) {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    "🎤 តេស្តនិយាយ (Speaking Test)",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(testWord.testPromptKm, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    "ជំនួយអាន៖ ${testWord.pronunciationHint}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                                if (partialSpeech.isNotBlank()) {
+                    } else if (quiz != null && quiz.questions.isNotEmpty()) {
+                        val isFinished = quizIndex >= quiz.questions.size
+                        if (isFinished) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
                                     Text(
-                                        "Listening: $partialSpeech",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        "🎉 បញ្ចប់តេស្តស្ដាប់!",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        "ពិន្ទុរបស់បង៖ $quizScore / ${quiz.questions.size}",
+                                        style = MaterialTheme.typography.titleLarge,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    OutlinedTextField(
-                                        value = testDraftText,
-                                        onValueChange = { testDraftText = it },
-                                        placeholder = { Text("និយាយ ឬវាយជាអង់គ្លេស...") },
-                                        modifier = Modifier.weight(1f),
-                                        singleLine = true,
-                                    )
-                                    IconButton(
-                                        onClick = { submitSpeakingTest(testWord, testDraftText) },
-                                        enabled = testDraftText.isNotBlank() && !isSending,
-                                    ) {
-                                        Icon(Icons.Default.Send, contentDescription = "Check answer")
+                                    FilledTonalButton(onClick = { loadListeningQuiz(quiz.topicId) }) {
+                                        Text("តេស្តម្ដងទៀត")
                                     }
-                                    FilledIconButton(onClick = { triggerMic() }) {
-                                        Icon(
-                                            imageVector = if (isListening) Icons.Default.Stop else Icons.Default.Mic,
-                                            contentDescription = "Speak test answer",
-                                        )
-                                    }
-                                }
-                                val res = lastTestResult
-                                if (res != null) {
-                                    Text(
-                                        text = "${res.feedbackKm} (${res.score}%)",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (res.passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                                    )
                                 }
                             }
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-
-                    LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(lesson.words, key = { it.id }) { word ->
-                            val isPassed = passedWordIds.contains(word.id)
+                        } else {
+                            val q = quiz.questions[quizIndex]
                             Card(
-                                shape = RoundedCornerShape(14.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    Row(
+                                    Text(
+                                        "សំណួរទី ${quizIndex + 1} / ${quiz.questions.size} • ពិន្ទុ៖ $quizScore",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Button(
+                                        onClick = { voiceController.speak(q.audioEn, "en-US", speechRate) },
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text(
-                                            text = if (isPassed) "✅ ${word.english}" else word.english,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        IconButton(onClick = { voiceController.speak(word.english, "en-US", speechRate) }) {
-                                            Icon(Icons.Default.VolumeUp, contentDescription = "Listen")
-                                        }
-                                        IconButton(onClick = {
-                                            saveWordToBook(word.english, word.khmer, word.pronunciationHint)
-                                        }) {
-                                            Icon(Icons.Default.BookmarkAdd, contentDescription = "Save word")
+                                        Icon(Icons.Default.Headphones, contentDescription = null)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("ចុចស្ដាប់ប្រយោគអង់គ្លេស 🔊")
+                                    }
+                                    Text(
+                                        "តើប្រយោគដែលបងទើបស្ដាប់ប្រែជាខ្មែរថាម៉េច?",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    q.optionsKm.forEach { opt ->
+                                        val isPicked = quizSelectedOption == opt
+                                        val isCorrect = opt == q.correctKm
+                                        OutlinedButton(
+                                            onClick = {
+                                                if (quizSelectedOption == null) {
+                                                    quizSelectedOption = opt
+                                                    if (isCorrect) quizScore += 1
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            val prefix = when {
+                                                quizSelectedOption == null -> ""
+                                                isCorrect -> "✅ "
+                                                isPicked -> "❌ "
+                                                else -> ""
+                                            }
+                                            Text("$prefix$opt")
                                         }
                                     }
-                                    Text(word.khmer, style = MaterialTheme.typography.bodyMedium)
-                                    Text(
-                                        "អានថា៖ ${word.pronunciationHint}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    Text(
-                                        "Ex: ${word.exampleEn} (${word.exampleKm})",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    FilledTonalButton(
-                                        onClick = {
-                                            activeTestWord = word
-                                            testDraftText = ""
-                                            lastTestResult = null
-                                            voiceController.speak(word.english, "en-US", speechRate)
+                                    if (quizSelectedOption != null) {
+                                        HorizontalDivider()
+                                        Text(
+                                            "ប្រយោគពិត៖ ${q.audioEn}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Text("អានថា៖ ${q.pronunciationHint}", style = MaterialTheme.typography.bodySmall)
+                                        FilledTonalButton(
+                                            onClick = {
+                                                quizIndex += 1
+                                                quizSelectedOption = null
+                                            },
+                                            modifier = Modifier.align(Alignment.End),
+                                        ) {
+                                            Text(if (quizIndex + 1 < quiz.questions.size) "សំណួរបន្ទាប់ →" else "មើលពិន្ទុសរុប")
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val lesson = dailyLesson
+                    if (isLoadingDaily && lesson == null) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    } else if (lesson != null) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(lesson.topics, key = { it.id }) { topic ->
+                                FilterChip(
+                                    selected = topic.id == lesson.topicId,
+                                    onClick = {
+                                        activeTestWord = null
+                                        lastTestResult = null
+                                        loadDailyTopic(topic.id)
+                                    },
+                                    label = { Text(topic.titleKm) },
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        val testWord = activeTestWord
+                        if (testWord != null) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        "🎤 តេស្តនិយាយ (Speaking Test)",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(testWord.testPromptKm, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        "ជំនួយអាន៖ ${testWord.pronunciationHint}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    if (partialSpeech.isNotBlank()) {
+                                        Text(
+                                            "Listening: $partialSpeech",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
-                                        Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("តេស្តនិយាយ")
+                                        OutlinedTextField(
+                                            value = testDraftText,
+                                            onValueChange = { testDraftText = it },
+                                            placeholder = { Text("និយាយ ឬវាយជាអង់គ្លេស...") },
+                                            modifier = Modifier.weight(1f),
+                                            singleLine = true,
+                                        )
+                                        IconButton(
+                                            onClick = { submitSpeakingTest(testWord, testDraftText) },
+                                            enabled = testDraftText.isNotBlank() && !isSending,
+                                        ) {
+                                            Icon(Icons.Default.Send, contentDescription = "Check answer")
+                                        }
+                                        FilledIconButton(onClick = { triggerMic() }) {
+                                            Icon(
+                                                imageVector = if (isListening) Icons.Default.Stop else Icons.Default.Mic,
+                                                contentDescription = "Speak test answer",
+                                            )
+                                        }
+                                    }
+                                    val res = lastTestResult
+                                    if (res != null) {
+                                        Text(
+                                            text = "${res.feedbackKm} (${res.score}%)",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (res.passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(lesson.words, key = { it.id }) { word ->
+                                val isPassed = passedWordIds.contains(word.id)
+                                Card(
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = if (isPassed) "✅ ${word.english}" else word.english,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            IconButton(onClick = { voiceController.speak(word.english, "en-US", speechRate) }) {
+                                                Icon(Icons.Default.VolumeUp, contentDescription = "Listen")
+                                            }
+                                            IconButton(onClick = {
+                                                saveWordToBook(word.english, word.khmer, word.pronunciationHint)
+                                            }) {
+                                                Icon(Icons.Default.BookmarkAdd, contentDescription = "Save word")
+                                            }
+                                        }
+                                        Text(word.khmer, style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            "អានថា៖ ${word.pronunciationHint}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Text(
+                                            "Ex: ${word.exampleEn} (${word.exampleKm})",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        FilledTonalButton(
+                                            onClick = {
+                                                activeTestWord = word
+                                                testDraftText = ""
+                                                lastTestResult = null
+                                                voiceController.speak(word.english, "en-US", speechRate)
+                                            }
+                                        ) {
+                                            Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("តេស្តនិយាយ")
+                                        }
                                     }
                                 }
                             }

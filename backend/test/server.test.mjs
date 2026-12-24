@@ -206,6 +206,13 @@ test("GET /api/missions and /api/saved-words CRUD work end-to-end", async () => 
     assert.equal(delRes.status, 200);
     const delData = await delRes.json();
     assert.equal(delData.words.length, 0);
+
+    const quizRes = await fetch(`${srv.baseUrl}/api/listening-quiz?topic=food`);
+    assert.equal(quizRes.status, 200);
+    const quizData = await quizRes.json();
+    assert.equal(quizData.topicId, "food");
+    assert.equal(quizData.questions.length, 5);
+    assert.equal(quizData.questions[0].optionsKm.length, 3);
   } finally {
     await srv.close();
   }

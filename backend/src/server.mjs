@@ -4,7 +4,13 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MemoryStore } from "./memoryStore.mjs";
 import { evaluateRepeatAttempt, generateTutorTurn } from "./aiTutor.mjs";
-import { evaluateSpeakingTest, getDailyLesson, getMissionById, ROLEPLAY_MISSIONS } from "./dailyLessons.mjs";
+import {
+  evaluateSpeakingTest,
+  getDailyLesson,
+  getListeningQuiz,
+  getMissionById,
+  ROLEPLAY_MISSIONS,
+} from "./dailyLessons.mjs";
 
 function loadEnvFile(envPath = resolve(process.cwd(), ".env")) {
   try {
@@ -116,6 +122,11 @@ export function createAppServer({
       if (method === "GET" && url.pathname === "/api/daily-words") {
         const topicId = (url.searchParams.get("topic") || "").trim().slice(0, 40);
         return sendJson(res, 200, getDailyLesson(topicId));
+      }
+
+      if (method === "GET" && url.pathname === "/api/listening-quiz") {
+        const topicId = (url.searchParams.get("topic") || "").trim().slice(0, 40);
+        return sendJson(res, 200, getListeningQuiz(topicId));
       }
 
       if (method === "GET" && url.pathname === "/api/missions") {
