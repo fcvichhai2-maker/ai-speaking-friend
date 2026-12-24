@@ -216,7 +216,9 @@ export async function generateTutorTurn({
   model = "gemini-2.5-flash",
   models,
   groqApiKey = process.env.GROQ_API_KEY || "",
-  groqModel = process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+  groqModel = process.env.GROQ_MODEL && process.env.GROQ_MODEL !== "llama-3.3-70b-versatile"
+    ? process.env.GROQ_MODEL
+    : "openai/gpt-oss-20b",
   openRouterApiKey = process.env.OPENROUTER_API_KEY || "",
   openRouterModel = process.env.OPENROUTER_MODEL || "openrouter/free",
   userText,
