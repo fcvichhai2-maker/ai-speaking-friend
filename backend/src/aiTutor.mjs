@@ -1,4 +1,4 @@
-const REQUEST_TIMEOUT_MS = 15000;
+const REQUEST_TIMEOUT_MS = 25000;
 
 function normalizeTutorResponse(parsed, learningDirection) {
   const defaultSpeakLang = learningDirection === "en_to_km" ? "km-KH" : "en-US";
