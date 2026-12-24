@@ -37,7 +37,7 @@ test("GET /api/health reports service status and aiConfigured flag", async () =>
 });
 
 test("POST /api/chat-turn fails honestly with 503 when GEMINI_API_KEY is missing", async () => {
-  const srv = await startTestServer({ apiKey: "" });
+  const srv = await startTestServer({ apiKey: "", groqApiKey: "", openRouterApiKey: "" });
   try {
     const res = await fetch(`${srv.baseUrl}/api/chat-turn`, {
       method: "POST",
@@ -142,6 +142,35 @@ test("Optional Bearer token protects private endpoints", async () => {
       headers: { Authorization: "Bearer secret-123" },
     });
     assert.equal(auth.status, 200);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("GET /api/daily-words and POST /api/speaking-test work end-to-end", async () => {
+  const srv = await startTestServer();
+  try {
+    const wordsRes = await fetch(`${srv.baseUrl}/api/daily-words?topic=greetings`);
+    assert.equal(wordsRes.status, 200);
+    const wordsData = await wordsRes.json();
+    assert.ok(Array.isArray(wordsData.topics) && wordsData.topics.length >= 4);
+    assert.equal(wordsData.currentTopic.id, "greetings");
+    assert.equal(wordsData.currentTopic.words.length, 5);
+
+    const testRes = await fetch(`${srv.baseUrl}/api/speaking-test`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId: "student-daily",
+        targetSentence: "Nice to meet you.",
+        spokenAttempt: "nice to meet you",
+      }),
+    });
+    assert.equal(testRes.status, 200);
+    const testData = await testRes.json();
+    assert.equal(testData.result.passed, true);
+    assert.equal(testData.result.score, 100);
+    assert.equal(testData.profile.repeatSuccessCount, 1);
   } finally {
     await srv.close();
   }

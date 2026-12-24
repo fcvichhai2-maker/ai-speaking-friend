@@ -42,6 +42,38 @@ data class RepeatResult(
     val profile: LearnerProfile,
 )
 
+data class DailyTopicSummary(
+    val id: String,
+    val titleEn: String,
+    val titleKm: String,
+)
+
+data class DailyWordItem(
+    val id: String,
+    val english: String,
+    val khmer: String,
+    val pronunciationHint: String,
+    val exampleEn: String,
+    val exampleKm: String,
+    val testPromptKm: String,
+)
+
+data class DailyLessonResult(
+    val topics: List<DailyTopicSummary>,
+    val topicId: String,
+    val titleEn: String,
+    val titleKm: String,
+    val words: List<DailyWordItem>,
+)
+
+data class SpeakingTestResult(
+    val passed: Boolean,
+    val score: Int,
+    val feedbackKm: String,
+    val feedbackEn: String,
+    val profile: LearnerProfile,
+)
+
 class ApiClient(private val baseUrl: String) {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val client = OkHttpClient.Builder()
@@ -133,6 +165,97 @@ class ApiClient(private val baseUrl: String) {
                     improved = ev.optBoolean("improved", false),
                     similarity = ev.optDouble("similarity", 0.0),
                     feedback = ev.optString("feedback"),
+                    profile = parseProfile(root.optJSONObject("profile")),
+                )
+            }
+        }
+    }
+
+    suspend fun fetchDailyWords(topicId: String = ""): Result<DailyLessonResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val query = if (topicId.isNotBlank()) "?topic=$topicId" else ""
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/daily-words$query")
+                .get()
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw IOException("Server error (${response.code})")
+                }
+                val root = JSONObject(raw)
+                val topicsArr = root.getJSONArray("topics")
+                val topics = buildList {
+                    for (i in 0 until topicsArr.length()) {
+                        val t = topicsArr.getJSONObject(i)
+                        add(
+                            DailyTopicSummary(
+                                id = t.optString("id"),
+                                titleEn = t.optString("titleEn"),
+                                titleKm = t.optString("titleKm"),
+                            )
+                        )
+                    }
+                }
+                val current = root.getJSONObject("currentTopic")
+                val wordsArr = current.getJSONArray("words")
+                val words = buildList {
+                    for (i in 0 until wordsArr.length()) {
+                        val w = wordsArr.getJSONObject(i)
+                        add(
+                            DailyWordItem(
+                                id = w.optString("id"),
+                                english = w.optString("english"),
+                                khmer = w.optString("khmer"),
+                                pronunciationHint = w.optString("pronunciationHint"),
+                                exampleEn = w.optString("exampleEn"),
+                                exampleKm = w.optString("exampleKm"),
+                                testPromptKm = w.optString("testPromptKm"),
+                            )
+                        )
+                    }
+                }
+                DailyLessonResult(
+                    topics = topics,
+                    topicId = current.optString("id"),
+                    titleEn = current.optString("titleEn"),
+                    titleKm = current.optString("titleKm"),
+                    words = words,
+                )
+            }
+        }
+    }
+
+    suspend fun evaluateSpeakingTest(
+        userId: String,
+        targetSentence: String,
+        spokenAttempt: String,
+    ): Result<SpeakingTestResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject()
+                .put("userId", userId)
+                .put("targetSentence", targetSentence)
+                .put("spokenAttempt", spokenAttempt)
+                .toString()
+
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/speaking-test")
+                .post(payload.toRequestBody(jsonMediaType))
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw IOException("Server error (${response.code})")
+                }
+                val root = JSONObject(raw)
+                val res = root.getJSONObject("result")
+                SpeakingTestResult(
+                    passed = res.optBoolean("passed", false),
+                    score = res.optInt("score", 0),
+                    feedbackKm = res.optString("feedbackKm"),
+                    feedbackEn = res.optString("feedbackEn"),
                     profile = parseProfile(root.optJSONObject("profile")),
                 )
             }

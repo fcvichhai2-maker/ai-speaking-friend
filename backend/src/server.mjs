@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MemoryStore } from "./memoryStore.mjs";
 import { evaluateRepeatAttempt, generateTutorTurn } from "./aiTutor.mjs";
+import { evaluateSpeakingTest, getDailyLesson } from "./dailyLessons.mjs";
 
 function loadEnvFile(envPath = resolve(process.cwd(), ".env")) {
   try {
@@ -72,7 +73,9 @@ function isAuthorized(req, expectedToken) {
 export function createAppServer({
   dataFile = process.env.DATA_FILE || "./data/learning_memory.json",
   apiKey = process.env.GEMINI_API_KEY || "",
-  model = process.env.GEMINI_MODEL || "gemini-2.5-flash",
+  model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+  groqApiKey = process.env.GROQ_API_KEY || "",
+  openRouterApiKey = process.env.OPENROUTER_API_KEY || "",
   appClientToken = process.env.APP_CLIENT_TOKEN || "",
   fetchImpl = fetch,
 } = {}) {
@@ -110,6 +113,24 @@ export function createAppServer({
         return sendJson(res, 200, { profile, history });
       }
 
+      if (method === "GET" && url.pathname === "/api/daily-words") {
+        const topicId = (url.searchParams.get("topic") || "").trim().slice(0, 40);
+        return sendJson(res, 200, getDailyLesson(topicId));
+      }
+
+      if (method === "POST" && url.pathname === "/api/speaking-test") {
+        const body = await readJsonBody(req);
+        const userId = String(body.userId || "default").trim().slice(0, 64);
+        const targetSentence = String(body.targetSentence || "").trim();
+        const spokenAttempt = String(body.spokenAttempt || "").trim();
+        if (!targetSentence || !spokenAttempt) {
+          return sendJson(res, 400, { error: "targetSentence and spokenAttempt are required." });
+        }
+        const result = evaluateSpeakingTest(targetSentence, spokenAttempt);
+        const profile = await store.recordRepeatAttempt(userId, result.passed);
+        return sendJson(res, 200, { result, profile });
+      }
+
       if (method === "POST" && url.pathname === "/api/evaluate-repeat") {
         const body = await readJsonBody(req);
         const userId = String(body.userId || "default").trim().slice(0, 64);
@@ -143,6 +164,8 @@ export function createAppServer({
         const tutor = await generateTutorTurn({
           apiKey,
           model,
+          groqApiKey,
+          openRouterApiKey,
           userText,
           learningDirection,
           profile,

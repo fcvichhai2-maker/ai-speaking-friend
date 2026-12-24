@@ -240,10 +240,12 @@ async function callGroq({ apiKey, model, prompt, fetchImpl }) {
   }
 }
 
+const DEPRECATED_GEMINI_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-flash-lite"]);
+
 export async function generateTutorTurn({
   apiKey,
   apiKeys,
-  model = "gemini-2.5-flash",
+  model = "gemini-3.5-flash-lite",
   models,
   groqApiKey = process.env.GROQ_API_KEY || "",
   groqModel = process.env.GROQ_MODEL && process.env.GROQ_MODEL !== "llama-3.3-70b-versatile"
@@ -260,8 +262,16 @@ export async function generateTutorTurn({
   const geminiKeys = Array.from(
     new Set([...parseList(apiKeys || process.env.GEMINI_API_KEYS), ...parseList(apiKey)])
   );
-  const geminiModels = parseList(models || process.env.GEMINI_MODELS);
-  if (geminiModels.length === 0) geminiModels.push(model);
+  const rawModels = parseList(models || process.env.GEMINI_MODELS);
+  const effectiveModel = DEPRECATED_GEMINI_MODELS.has(model) ? "gemini-3.5-flash-lite" : model;
+  const geminiModels = Array.from(
+    new Set([
+      ...rawModels.map((m) => (DEPRECATED_GEMINI_MODELS.has(m) ? "gemini-3.5-flash-lite" : m)),
+      effectiveModel,
+      "gemini-3.5-flash-lite",
+      "gemini-3-flash-preview",
+    ])
+  ).filter(Boolean);
 
   if (geminiKeys.length === 0 && !openRouterApiKey && !groqApiKey) {
     const err = new Error("GEMINI_API_KEY is not configured on the backend server.");
@@ -285,7 +295,20 @@ export async function generateTutorTurn({
 
   let lastError = null;
 
-  // 0. Try Groq first (blazing fast 0.5-1.5s free tier)
+  // 1. Try Google Gemini first (best Khmer understanding & natural bilingual teaching)
+  for (const gModel of geminiModels) {
+    for (const gKey of geminiKeys) {
+      try {
+        const parsed = await callGemini({ apiKey: gKey, model: gModel, prompt, fetchImpl });
+        return normalizeTutorResponse(parsed, learningDirection);
+      } catch (err) {
+        lastError = err;
+        if (!err.retryable) break;
+      }
+    }
+  }
+
+  // 2. Fallback to Groq (fast free tier)
   if (groqApiKey) {
     try {
       const parsed = await callGroq({
@@ -300,20 +323,7 @@ export async function generateTutorTurn({
     }
   }
 
-  // 1. Try Google Gemini keys & models in order (auto-rotate on 429 / 503 / 404 / timeout)
-  for (const gModel of geminiModels) {
-    for (const gKey of geminiKeys) {
-      try {
-        const parsed = await callGemini({ apiKey: gKey, model: gModel, prompt, fetchImpl });
-        return normalizeTutorResponse(parsed, learningDirection);
-      } catch (err) {
-        lastError = err;
-        if (!err.retryable) break;
-      }
-    }
-  }
-
-  // 2. Fallback to OpenRouter free router if configured
+  // 3. Fallback to OpenRouter free router if configured
   if (openRouterApiKey) {
     try {
       const parsed = await callOpenRouter({
