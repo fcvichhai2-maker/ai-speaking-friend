@@ -17,7 +17,7 @@ android {
 
         // Configure your deployed backend HTTPS URL via gradle property -PBACKEND_BASE_URL=...
         val backendUrl = (project.findProperty("BACKEND_BASE_URL") as String?)
-            ?: "http://10.0.2.2:3006"
+            ?: "https://ai-speaking-friend-backend-59a9.onrender.com"
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendUrl\"")
     }
 

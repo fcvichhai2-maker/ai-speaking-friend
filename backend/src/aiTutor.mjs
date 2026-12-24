@@ -174,7 +174,7 @@ export async function generateTutorTurn({
   model = "gemini-2.5-flash",
   models,
   openRouterApiKey = process.env.OPENROUTER_API_KEY || "",
-  openRouterModel = process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free",
+  openRouterModel = process.env.OPENROUTER_MODEL || "openrouter/free",
   userText,
   learningDirection,
   profile,
