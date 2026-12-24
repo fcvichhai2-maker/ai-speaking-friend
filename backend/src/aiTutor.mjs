@@ -1,0 +1,286 @@
+const REQUEST_TIMEOUT_MS = 15000;
+
+function normalizeTutorResponse(parsed, learningDirection) {
+  const defaultSpeakLang = learningDirection === "en_to_km" ? "km-KH" : "en-US";
+  const obj = parsed && typeof parsed === "object" ? parsed : {};
+  return {
+    reply: typeof obj.reply === "string" && obj.reply.trim() ? obj.reply.trim() : "Good try! Let's keep practicing together.",
+    speakLanguage: obj.speakLanguage === "km-KH" || obj.speakLanguage === "en-US" ? obj.speakLanguage : defaultSpeakLang,
+    hasCorrection: Boolean(obj.hasCorrection),
+    originalSentence: typeof obj.originalSentence === "string" ? obj.originalSentence.trim() : "",
+    correctedSentence: typeof obj.correctedSentence === "string" ? obj.correctedSentence.trim() : "",
+    explanation: typeof obj.explanation === "string" ? obj.explanation.trim() : "",
+    repeatPrompt: typeof obj.repeatPrompt === "string" ? obj.repeatPrompt.trim() : "",
+    mistakePattern: typeof obj.mistakePattern === "string" ? obj.mistakePattern.trim() : "",
+    followUpQuestion: typeof obj.followUpQuestion === "string" ? obj.followUpQuestion.trim() : "",
+    pronunciationNote:
+      "Text-based review only (acoustic pronunciation scoring requires dedicated speech analysis).",
+  };
+}
+
+function buildSystemPrompt(profile, learningDirection) {
+  const directionLabel =
+    learningDirection === "en_to_km"
+      ? "English speaker learning natural Cambodian Khmer"
+      : "Khmer speaker learning natural English";
+
+  const topMistakes = Object.entries(profile.repeatedMistakes || {})
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([pattern, count]) => `${pattern} (${count}x)`)
+    .join(", ");
+
+  return [
+    "You are 'AI Speaking Friend', a patient, warm, human-like bilingual language teacher.",
+    `Student profile: ${directionLabel}. Current level: ${profile.level}. Total turns: ${profile.totalTurns}.`,
+    topMistakes ? `Repeated mistake patterns to gently reinforce: ${topMistakes}.` : "",
+    "Rules:",
+    "1. Focus on natural everyday conversation, short replies, and practical speaking.",
+    "2. For Absolute Beginner / Beginner: if km_to_en, explain mistakes simply in Khmer; if en_to_km, explain simply in English.",
+    "3. Correct important mistakes clearly without discouraging the student or stopping natural flow for tiny typos.",
+    "4. Never claim pronunciation is 'perfect' because you only receive transcribed text, not raw audio phonemes.",
+    "5. Always respond with STRICT JSON matching this exact schema (no markdown code fences):",
+    JSON.stringify({
+      reply: "short encouraging conversational response",
+      speakLanguage: learningDirection === "en_to_km" ? "km-KH" : "en-US",
+      hasCorrection: true,
+      originalSentence: "student sentence if corrected else empty string",
+      correctedSentence: "natural corrected sentence else empty string",
+      explanation: "simple explanation else empty string",
+      repeatPrompt: "short sentence asking student to repeat else empty string",
+      mistakePattern: "short label e.g. past tense verb else empty string",
+      followUpQuestion: "one short natural follow-up question",
+    }),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function extractJsonText(rawText) {
+  const trimmed = String(rawText || "").trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced) return fenced[1].trim();
+  return trimmed;
+}
+
+function parseList(raw) {
+  return String(raw || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+async function callGemini({ apiKey, model, prompt, fetchImpl }) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const res = await fetchImpl(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.4,
+          responseMimeType: "application/json",
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      const err = new Error(`AI provider returned HTTP ${res.status}`);
+      err.code = res.status === 429 ? "RATE_LIMITED" : "AI_PROVIDER_ERROR";
+      err.statusCode = res.status === 429 ? 429 : 502;
+      err.retryable = res.status === 429 || res.status === 503 || res.status === 404;
+      throw err;
+    }
+
+    const data = await res.json();
+    const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!candidateText) {
+      const err = new Error("AI provider returned an empty response.");
+      err.code = "AI_EMPTY_RESPONSE";
+      err.statusCode = 502;
+      throw err;
+    }
+
+    return JSON.parse(extractJsonText(candidateText));
+  } catch (err) {
+    if (err.name === "AbortError") {
+      const timeoutErr = new Error("AI provider request timed out.");
+      timeoutErr.code = "AI_TIMEOUT";
+      timeoutErr.statusCode = 504;
+      timeoutErr.retryable = true;
+      throw timeoutErr;
+    }
+    if (err instanceof SyntaxError) {
+      const parseErr = new Error("AI provider returned malformed JSON.");
+      parseErr.code = "AI_MALFORMED_JSON";
+      parseErr.statusCode = 502;
+      throw parseErr;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callOpenRouter({ apiKey, model, prompt, fetchImpl }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const res = await fetchImpl("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model,
+        messages: [{ role: "user", content: prompt }],
+        temperature: 0.4,
+      }),
+    });
+
+    if (!res.ok) {
+      const err = new Error(`OpenRouter returned HTTP ${res.status}`);
+      err.code = res.status === 429 ? "RATE_LIMITED" : "AI_PROVIDER_ERROR";
+      err.statusCode = res.status === 429 ? 429 : 502;
+      err.retryable = res.status === 429 || res.status === 503;
+      throw err;
+    }
+
+    const data = await res.json();
+    const content = data?.choices?.[0]?.message?.content;
+    if (!content) {
+      throw Object.assign(new Error("OpenRouter returned an empty response."), {
+        code: "AI_EMPTY_RESPONSE",
+        statusCode: 502,
+      });
+    }
+    return JSON.parse(extractJsonText(content));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function generateTutorTurn({
+  apiKey,
+  apiKeys,
+  model = "gemini-2.5-flash",
+  models,
+  openRouterApiKey = process.env.OPENROUTER_API_KEY || "",
+  openRouterModel = process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free",
+  userText,
+  learningDirection,
+  profile,
+  history = [],
+  fetchImpl = fetch,
+}) {
+  const geminiKeys = Array.from(
+    new Set([...parseList(apiKeys || process.env.GEMINI_API_KEYS), ...parseList(apiKey)])
+  );
+  const geminiModels = parseList(models || process.env.GEMINI_MODELS);
+  if (geminiModels.length === 0) geminiModels.push(model);
+
+  if (geminiKeys.length === 0 && !openRouterApiKey) {
+    const err = new Error("GEMINI_API_KEY is not configured on the backend server.");
+    err.code = "MISSING_API_KEY";
+    err.statusCode = 503;
+    throw err;
+  }
+
+  const systemPrompt = buildSystemPrompt(profile, learningDirection);
+  const recentHistory = history
+    .slice(-8)
+    .map((m) => `${m.role === "user" ? "STUDENT" : "TEACHER"}: ${m.text}`)
+    .join("\n");
+
+  const prompt = [
+    systemPrompt,
+    recentHistory ? `\nRecent conversation:\n${recentHistory}` : "",
+    `\nSTUDENT: ${userText}`,
+    "\nRespond now in strict JSON.",
+  ].join("\n");
+
+  let lastError = null;
+
+  // 1. Try Google Gemini keys & models in order (auto-rotate on 429 / 503 / 404 / timeout)
+  for (const gModel of geminiModels) {
+    for (const gKey of geminiKeys) {
+      try {
+        const parsed = await callGemini({ apiKey: gKey, model: gModel, prompt, fetchImpl });
+        return normalizeTutorResponse(parsed, learningDirection);
+      } catch (err) {
+        lastError = err;
+        if (!err.retryable) break;
+      }
+    }
+  }
+
+  // 2. Fallback to OpenRouter free router if configured
+  if (openRouterApiKey) {
+    try {
+      const parsed = await callOpenRouter({
+        apiKey: openRouterApiKey,
+        model: openRouterModel,
+        prompt,
+        fetchImpl,
+      });
+      return normalizeTutorResponse(parsed, learningDirection);
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  throw lastError || Object.assign(new Error("All AI providers failed."), { statusCode: 502 });
+}
+
+export function evaluateRepeatAttempt(targetSentence, spokenAttempt) {
+  const normalize = (s) =>
+    String(s || "")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}\s]/gu, "")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  const target = normalize(targetSentence);
+  const attempt = normalize(spokenAttempt);
+
+  if (!target || !attempt) {
+    return {
+      improved: false,
+      similarity: 0,
+      feedback: "Please try saying the sentence aloud or typing it again.",
+    };
+  }
+
+  if (target === attempt) {
+    return {
+      improved: true,
+      similarity: 1,
+      feedback: "Great job! That matches the target sentence accurately.",
+    };
+  }
+
+  const targetWords = target.split(" ");
+  const attemptWords = new Set(attempt.split(" "));
+  let matched = 0;
+  for (const w of targetWords) {
+    if (attemptWords.has(w)) matched += 1;
+  }
+  const similarity = Number((matched / targetWords.length).toFixed(2));
+  const improved = similarity >= 0.75;
+
+  return {
+    improved,
+    similarity,
+    feedback: improved
+      ? "Very close! You got almost all of it right. Let's keep going."
+      : `Good try! Try repeating slowly: "${targetSentence.trim()}"`,
+  };
+}

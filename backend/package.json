@@ -1,0 +1,14 @@
+{
+  "name": "ai-speaking-friend-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Secure backend proxy, AI bilingual tutor, error correction engine, and persistent learning memory for AI Speaking Friend.",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/server.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: ai-speaking-friend-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: "node --version"
+    startCommand: "node src/server.mjs"
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "3006"
+      - key: HOST
+        value: "0.0.0.0"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEYS
+        sync: false
+      - key: GEMINI_MODELS
+        value: "gemini-2.5-flash,gemini-2.0-flash"
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: OPENROUTER_MODEL
+        value: "meta-llama/llama-3.3-70b-instruct:free"
+      - key: APP_CLIENT_TOKEN
+        sync: false
