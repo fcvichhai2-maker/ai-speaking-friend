@@ -168,11 +168,55 @@ async function callOpenRouter({ apiKey, model, prompt, fetchImpl }) {
   }
 }
 
+async function callGroq({ apiKey, model, prompt, fetchImpl }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const res = await fetchImpl("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model,
+        messages: [{ role: "user", content: prompt }],
+        temperature: 0.4,
+        response_format: { type: "json_object" },
+      }),
+    });
+
+    if (!res.ok) {
+      const err = new Error(`Groq returned HTTP ${res.status}`);
+      err.code = res.status === 429 ? "RATE_LIMITED" : "AI_PROVIDER_ERROR";
+      err.statusCode = res.status === 429 ? 429 : 502;
+      err.retryable = res.status === 429 || res.status === 503;
+      throw err;
+    }
+
+    const data = await res.json();
+    const content = data?.choices?.[0]?.message?.content;
+    if (!content) {
+      throw Object.assign(new Error("Groq returned an empty response."), {
+        code: "AI_EMPTY_RESPONSE",
+        statusCode: 502,
+      });
+    }
+    return JSON.parse(extractJsonText(content));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function generateTutorTurn({
   apiKey,
   apiKeys,
   model = "gemini-2.5-flash",
   models,
+  groqApiKey = process.env.GROQ_API_KEY || "",
+  groqModel = process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
   openRouterApiKey = process.env.OPENROUTER_API_KEY || "",
   openRouterModel = process.env.OPENROUTER_MODEL || "openrouter/free",
   userText,
@@ -187,7 +231,7 @@ export async function generateTutorTurn({
   const geminiModels = parseList(models || process.env.GEMINI_MODELS);
   if (geminiModels.length === 0) geminiModels.push(model);
 
-  if (geminiKeys.length === 0 && !openRouterApiKey) {
+  if (geminiKeys.length === 0 && !openRouterApiKey && !groqApiKey) {
     const err = new Error("GEMINI_API_KEY is not configured on the backend server.");
     err.code = "MISSING_API_KEY";
     err.statusCode = 503;
@@ -208,6 +252,21 @@ export async function generateTutorTurn({
   ].join("\n");
 
   let lastError = null;
+
+  // 0. Try Groq first (blazing fast 0.5-1.5s free tier)
+  if (groqApiKey) {
+    try {
+      const parsed = await callGroq({
+        apiKey: groqApiKey,
+        model: groqModel,
+        prompt,
+        fetchImpl,
+      });
+      return normalizeTutorResponse(parsed, learningDirection);
+    } catch (err) {
+      lastError = err;
+    }
+  }
 
   // 1. Try Google Gemini keys & models in order (auto-rotate on 429 / 503 / 404 / timeout)
   for (const gModel of geminiModels) {
