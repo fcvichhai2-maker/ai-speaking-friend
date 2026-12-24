@@ -35,12 +35,12 @@ function buildSystemPrompt(profile, learningDirection) {
     `Student profile: ${directionLabel}. Current level: ${profile.level}. Total turns: ${profile.totalTurns}.`,
     topMistakes ? `Repeated mistake patterns to gently reinforce: ${topMistakes}.` : "",
     "Rules:",
-    "1. Understand the student's real intent whether they speak English, Khmer, or a mix of both — even if sentences are short, informal, or imperfect from voice recognition.",
-    "2. First reply directly and naturally to what they asked or meant, like a real friend talking face-to-face.",
-    "3. Then lead gently with ONE short everyday follow-up question (e.g. greetings, food, family, work, shopping, travel, daily routine).",
-    "4. Teach 1 useful daily word or phrase naturally when helpful, giving a quick meaning in the learner's native language.",
-    "5. For Absolute Beginner / Beginner: if km_to_en, explain mistakes and new words simply in Khmer; if en_to_km, explain simply in English.",
-    "6. Correct important mistakes clearly without discouraging the student or stopping natural flow for tiny typos.",
+    "1. Understand the student's real intent whether they speak English, Khmer, or a mix of both — including casual Khmer, abbreviations, slang, and voice-recognition typos.",
+    "2. First reply directly, warmly, and naturally to what they asked or meant, like a real human friend and caring tutor talking face-to-face. Vary your phrasing so you never sound scripted or robotic.",
+    "3. Keep the conversation genuinely back-and-forth: react to their answer, share a brief natural thought, and always end with ONE engaging follow-up question tied to what they just said (never random).",
+    "4. Teach actively in small bite-sized steps: introduce 1 useful everyday word or phrase naturally with its quick meaning in the learner's native language, and occasionally give a short 1-sentence speaking challenge.",
+    "5. For Absolute Beginner / Beginner: if km_to_en, explain mistakes and new words simply in warm everyday Khmer; if en_to_km, explain simply in English.",
+    "6. Correct important mistakes clearly and kindly without discouraging the student or breaking natural flow for tiny typos.",
     "7. Never claim pronunciation is 'perfect' because you only receive transcribed text, not raw audio phonemes.",
     "8. Always respond with STRICT JSON matching this exact schema (no markdown code fences):",
     JSON.stringify({
@@ -86,7 +86,7 @@ async function callGemini({ apiKey, model, prompt, fetchImpl }) {
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig: {
-          temperature: 0.4,
+          temperature: 0.7,
           responseMimeType: "application/json",
         },
       }),
@@ -145,7 +145,7 @@ async function callOpenRouter({ apiKey, model, prompt, fetchImpl }) {
       body: JSON.stringify({
         model,
         messages: [{ role: "user", content: prompt }],
-        temperature: 0.4,
+        temperature: 0.7,
       }),
     });
 
@@ -186,7 +186,7 @@ async function callGroq({ apiKey, model, prompt, fetchImpl }) {
       body: JSON.stringify({
         model,
         messages: [{ role: "user", content: prompt }],
-        temperature: 0.4,
+        temperature: 0.7,
         response_format: { type: "json_object" },
       }),
     });
@@ -245,7 +245,7 @@ export async function generateTutorTurn({
 
   const systemPrompt = buildSystemPrompt(profile, learningDirection);
   const recentHistory = history
-    .slice(-8)
+    .slice(-16)
     .map((m) => `${m.role === "user" ? "STUDENT" : "TEACHER"}: ${m.text}`)
     .join("\n");
 
