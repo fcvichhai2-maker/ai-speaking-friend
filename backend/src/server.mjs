@@ -138,7 +138,7 @@ export function createAppServer({
         }
 
         const profile = await store.getOrCreateProfile(userId, learningDirection);
-        const history = await store.getConversation(userId, 10);
+        const history = await store.getConversation(userId, 16);
 
         const tutor = await generateTutorTurn({
           apiKey,

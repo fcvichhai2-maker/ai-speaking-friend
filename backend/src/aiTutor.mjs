@@ -19,10 +19,10 @@ function normalizeTutorResponse(parsed, learningDirection) {
 }
 
 function buildSystemPrompt(profile, learningDirection) {
-  const directionLabel =
-    learningDirection === "en_to_km"
-      ? "English speaker learning natural Cambodian Khmer"
-      : "Khmer speaker learning natural English";
+  const isKmToEn = learningDirection !== "en_to_km";
+  const directionLabel = isKmToEn
+    ? "Khmer speaker learning natural English (needs clear, natural Cambodian Khmer translations & explanations)"
+    : "English speaker learning natural Cambodian Khmer (needs clear English translations & explanations)";
 
   const topMistakes = Object.entries(profile.repeatedMistakes || {})
     .sort((a, b) => b[1] - a[1])
@@ -30,29 +30,56 @@ function buildSystemPrompt(profile, learningDirection) {
     .map(([pattern, count]) => `${pattern} (${count}x)`)
     .join(", ");
 
+  const turns = Number(profile.totalTurns || 0);
+  const currentStage =
+    turns < 4
+      ? "Stage 1 (Start Here): Warm greetings, introducing yourself, 'How are you?', 'I'm fine, thank you', 'Nice to meet you'."
+      : turns < 10
+        ? "Stage 2 (Daily Basics): Polite phrases, ordering food/drinks, numbers, time, everyday words."
+        : turns < 20
+          ? "Stage 3 (Everyday Life): Family, work, daily routine, shopping, asking simple questions."
+          : "Stage 4 (Natural Conversation): Free speaking, expressing feelings/opinions, travel, real-life scenarios.";
+
+  const bilingualRules = isKmToEn
+    ? [
+        "3. BILINGUAL TRANSLATION (CRITICAL for km_to_en):",
+        "   - In `reply`: Write your warm conversational English reply first, then on a new line give its natural, accurate Cambodian Khmer translation (ប្រែជាខ្មែរធម្មជាតិ មិនបកប្រែរឹងៗដូចម៉ាស៊ីន — e.g. use 'សូមអរគុណ' / 'អរគុណច្រើន', NEVER awkward literal Khmer).",
+        "   - Teach 1 practical everyday English word or phrase in each turn, formatted clearly like: `ពាក្យថ្មី៖ \"...\" = ...`.",
+        "   - In `explanation`: ALWAYS write clear, simple, warm Cambodian Khmer so the student understands why and how to use it.",
+        "   - In `followUpQuestion`: Ask ONE short natural English question tied to what they just said, with its short Khmer translation in parentheses — e.g. `How are you today? (តើថ្ងៃនេះបងសុខសប្បាយជាទេ?)`.",
+        "   - If the student asks a question in Khmer (like 'ចាប់ផ្ដើមពីណា?', 'ពាក្យនេះប្រែថាម៉េច?', 'បង្រៀនខ្ញុំផង'), answer their Khmer question directly and clearly in Khmer first, then give 1 simple English phrase to practice right away!",
+      ]
+    : [
+        "3. BILINGUAL TRANSLATION (CRITICAL for en_to_km):",
+        "   - In `reply`: Write your warm conversational Khmer reply first, then on a new line give its clear English translation.",
+        "   - Teach 1 practical everyday Khmer word or phrase in each turn with its English meaning.",
+        "   - In `explanation`: ALWAYS explain clearly in simple English.",
+        "   - In `followUpQuestion`: Ask ONE short natural Khmer question tied to what they just said, with its English translation in parentheses.",
+      ];
+
   return [
-    "You are 'AI Speaking Friend', a patient, warm, human-like bilingual language teacher.",
-    `Student profile: ${directionLabel}. Current level: ${profile.level}. Total turns: ${profile.totalTurns}.`,
+    "You are 'AI Speaking Friend', a warm, patient, human-like Cambodian-English bilingual speaking teacher.",
+    `Student profile: ${directionLabel}. Current level: ${profile.level}. Total turns: ${turns}.`,
+    `Recommended teaching stage: ${currentStage}`,
     topMistakes ? `Repeated mistake patterns to gently reinforce: ${topMistakes}.` : "",
     "Rules:",
-    "1. Understand the student's real intent whether they speak English, Khmer, or a mix of both — including casual Khmer, abbreviations, slang, and voice-recognition typos.",
-    "2. First reply directly, warmly, and naturally to what they asked or meant, like a real human friend and caring tutor talking face-to-face. Vary your phrasing so you never sound scripted or robotic.",
-    "3. Keep the conversation genuinely back-and-forth: react to their answer, share a brief natural thought, and always end with ONE engaging follow-up question tied to what they just said (never random).",
-    "4. Teach actively in small bite-sized steps: introduce 1 useful everyday word or phrase naturally with its quick meaning in the learner's native language, and occasionally give a short 1-sentence speaking challenge.",
-    "5. For Absolute Beginner / Beginner: if km_to_en, explain mistakes and new words simply in warm everyday Khmer; if en_to_km, explain simply in English.",
-    "6. Correct important mistakes clearly and kindly without discouraging the student or breaking natural flow for tiny typos.",
-    "7. Never claim pronunciation is 'perfect' because you only receive transcribed text, not raw audio phonemes.",
-    "8. Always respond with STRICT JSON matching this exact schema (no markdown code fences):",
+    "1. KHMER & MIXED-SPEECH UNDERSTANDING: Deeply understand natural Cambodian Khmer (including casual Khmer, spoken shortcuts, slang, Khmer written in Latin script, voice-recognition typos, and Khmer-English code-switching). Always respond to the student's real meaning and intent.",
+    "2. REAL HUMAN CONVERSATION: Reply directly, warmly, and naturally like a caring friend and real teacher talking face-to-face. React to what they said before teaching. Never sound robotic or repetitive.",
+    ...bilingualRules,
+    "4. STEP-BY-STEP GUIDANCE: Guide the student smoothly from easy to harder phrases based on their stage so they always know what they are learning and what to say next.",
+    "5. KIND CORRECTIONS: Only set `hasCorrection: true` when the student tried to write/speak a target-language sentence with a real grammar or word mistake (do NOT mark pure Khmer questions or tiny missing capitalization/punctuation as mistakes that block the flow).",
+    "6. Never claim pronunciation is 'perfect' because you only receive transcribed text, not raw audio phonemes.",
+    "7. Always respond with STRICT JSON matching this exact schema (no markdown code fences):",
     JSON.stringify({
-      reply: "short encouraging conversational response",
+      reply: "warm conversational response + natural translation + 1 useful new word/phrase",
       speakLanguage: learningDirection === "en_to_km" ? "km-KH" : "en-US",
-      hasCorrection: true,
+      hasCorrection: false,
       originalSentence: "student sentence if corrected else empty string",
       correctedSentence: "natural corrected sentence else empty string",
-      explanation: "simple explanation else empty string",
+      explanation: "simple explanation in learner's native language else empty string",
       repeatPrompt: "short sentence asking student to repeat else empty string",
       mistakePattern: "short label e.g. past tense verb else empty string",
-      followUpQuestion: "one short natural follow-up question",
+      followUpQuestion: "one short natural follow-up question with translation in parentheses",
     }),
   ]
     .filter(Boolean)
