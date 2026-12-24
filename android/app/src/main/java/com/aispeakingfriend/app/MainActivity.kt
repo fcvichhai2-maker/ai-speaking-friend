@@ -46,6 +46,7 @@ import com.aispeakingfriend.app.data.BusinessTranslationResult
 import com.aispeakingfriend.app.data.DailyLessonResult
 import com.aispeakingfriend.app.data.DailyWordItem
 import com.aispeakingfriend.app.data.DialogueLine
+import com.aispeakingfriend.app.data.DocSentenceCheckResult
 import com.aispeakingfriend.app.data.LearnerProfile
 import com.aispeakingfriend.app.data.LessonBookDetail
 import com.aispeakingfriend.app.data.LessonBookSummary
@@ -54,6 +55,8 @@ import com.aispeakingfriend.app.data.ReviewQueueResult
 import com.aispeakingfriend.app.data.RoleplayMission
 import com.aispeakingfriend.app.data.SavedWordItem
 import com.aispeakingfriend.app.data.SpeakingTestResult
+import com.aispeakingfriend.app.data.UploadedDocDetail
+import com.aispeakingfriend.app.data.UploadedDocSummary
 import com.aispeakingfriend.app.data.Vocab100LessonSummary
 import com.aispeakingfriend.app.data.Vocab100Word
 import com.aispeakingfriend.app.voice.VoiceController
@@ -219,6 +222,40 @@ private fun SpeakingFriendApp() {
     var bizResult by remember { mutableStateOf<BusinessTranslationResult?>(null) }
     var isLoadingBiz by remember { mutableStateOf(false) }
 
+    // Uploaded Lesson Files (Word / Note) state
+    var uploadedDocs by remember { mutableStateOf<List<UploadedDocSummary>>(emptyList()) }
+    var activeUploadedDoc by remember { mutableStateOf<UploadedDocDetail?>(null) }
+    var isUploadingDoc by remember { mutableStateOf(false) }
+    var activeDocSentenceIndex by remember { mutableStateOf<Int?>(null) }
+    var docCheckResults by remember { mutableStateOf<Map<Int, DocSentenceCheckResult>>(emptyMap()) }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                isUploadingDoc = true
+                errorBanner = null
+                runCatching {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Cannot read selected file.")
+                    val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                    val displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "lesson.docx"
+                    val title = displayName.substringBeforeLast('.').ifBlank { "My Lesson" }
+                    apiClient.uploadDoc(userId, title, displayName, contentBase64 = b64).getOrThrow()
+                }.onSuccess { (doc, list) ->
+                    uploadedDocs = list
+                    activeUploadedDoc = doc
+                    docCheckResults = emptyMap()
+                    statusBanner = "✅ អាប់ឡូត \"${doc.title}\" រួចរាល់ (${doc.sentences.size} ប្រយោគ)!"
+                }.onFailure { err ->
+                    errorBanner = err.message ?: "Unable to upload file."
+                }
+                isUploadingDoc = false
+            }
+        }
+    }
+
     val speechRate = if (slowSpeech) 0.75f else 1.0f
     val activeRecognitionLang = when {
         selectedTab == 4 -> "km-KH"
@@ -231,6 +268,7 @@ private fun SpeakingFriendApp() {
     LaunchedEffect(Unit) {
         apiClient.fetchProfile(userId).onSuccess { profile = it }
         apiClient.fetchSavedWords(userId).onSuccess { savedWords = it }
+        apiClient.fetchUploadedDocs(userId).onSuccess { uploadedDocs = it }
     }
 
     fun loadDailyTopic(topicId: String = "") {
@@ -410,7 +448,21 @@ private fun SpeakingFriendApp() {
 
     handleSpokenOrTyped = { rawText ->
         val clean = rawText.trim()
-        if (selectedTab == 4 && clean.isNotEmpty()) {
+        if (selectedTab == 3 && activeUploadedDoc != null && activeDocSentenceIndex != null) {
+            val docId = activeUploadedDoc!!.id
+            val sIdx = activeDocSentenceIndex!!
+            activeDocSentenceIndex = null
+            scope.launch {
+                apiClient.checkDocSentence(userId, docId, sIdx, clean)
+                    .onSuccess { res ->
+                        profile = res.profile
+                        activeUploadedDoc = res.doc
+                        docCheckResults = docCheckResults + (sIdx to res)
+                        statusBanner = "📊 ប្រយោគ #${sIdx + 1}៖ បាន ${res.score}%!"
+                    }
+                    .onFailure { err -> errorBanner = err.message ?: "Unable to check sentence." }
+            }
+        } else if (selectedTab == 4 && clean.isNotEmpty()) {
             bizInputText = clean
             runBusinessTranslate()
         } else if (selectedTab == 3 && activeBookPhraseTarget != null) {
@@ -729,6 +781,25 @@ private fun SpeakingFriendApp() {
                 )
             }
             3 -> {
+                if (activeUploadedDoc != null) {
+                    UploadedDocReaderView(
+                        doc = activeUploadedDoc!!,
+                        lastCheckBySentence = docCheckResults,
+                        activeCheckSentenceIndex = activeDocSentenceIndex,
+                        onBack = {
+                            activeUploadedDoc = null
+                            activeDocSentenceIndex = null
+                            scope.launch { apiClient.fetchUploadedDocs(userId).onSuccess { uploadedDocs = it } }
+                        },
+                        onSpeak = { txt -> voiceController.speak(txt, "en-US", speechRate) },
+                        onCheckSentence = { idx, txt ->
+                            activeDocSentenceIndex = idx
+                            statusBanner = "🎤 កំពុងស្ដាប់ប្រយោគ #${idx + 1}៖ \"$txt\""
+                            triggerMic()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
                 BooksTabContent(
                     profile = profile,
                     books = books,
@@ -796,8 +867,50 @@ private fun SpeakingFriendApp() {
                         voiceController.speak(m.starterEn, "en-US", speechRate)
                         selectedTab = 0
                     },
+                    uploadedDocs = uploadedDocs,
+                    isUploadingDoc = isUploadingDoc,
+                    onPickUploadFile = {
+                        filePickerLauncher.launch(
+                            arrayOf(
+                                "text/plain",
+                                "text/markdown",
+                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                "*/*",
+                            )
+                        )
+                    },
+                    onPasteNote = { title, rawText ->
+                        scope.launch {
+                            isUploadingDoc = true
+                            apiClient.uploadDoc(userId, title, "$title.txt", rawText = rawText)
+                                .onSuccess { (doc, list) ->
+                                    uploadedDocs = list
+                                    activeUploadedDoc = doc
+                                    docCheckResults = emptyMap()
+                                    statusBanner = "✅ រក្សាទុក \"${doc.title}\" រួចរាល់!"
+                                }
+                                .onFailure { err -> errorBanner = err.message ?: "Unable to save note." }
+                            isUploadingDoc = false
+                        }
+                    },
+                    onOpenUploadedDoc = { id ->
+                        scope.launch {
+                            apiClient.fetchUploadedDocDetail(id, userId)
+                                .onSuccess {
+                                    activeUploadedDoc = it
+                                    docCheckResults = emptyMap()
+                                }
+                                .onFailure { err -> errorBanner = err.message ?: "Unable to open file." }
+                        }
+                    },
+                    onDeleteUploadedDoc = { id ->
+                        scope.launch {
+                            apiClient.deleteUploadedDoc(id, userId).onSuccess { uploadedDocs = it }
+                        }
+                    },
                     modifier = Modifier.weight(1f),
                 )
+                }
             }
             0 -> {
                 // Active Roleplay Mission Banner

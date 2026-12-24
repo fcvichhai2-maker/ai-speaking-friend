@@ -35,6 +35,7 @@ function createDefaultProfile(userId, learningDirection = "km_to_en") {
     completedLessonIds: [],
     lessonProgress: {}, // bookId -> { practicedLines: number[], completed: boolean, bestScore: number }
     wordReviews: {}, // wordId -> { wordId, english, khmer, ipa, pronunciationHint, exampleEn, box, intervalDays, nextReviewDate, lastScore, reviewCount, mastered }
+    uploadedDocs: [], // [{ id, title, fileName, sentences: [{ index, text, bestScore, lastSpoken, missingWords }], uploadedAt }]
     correctionsCount: 0,
     repeatSuccessCount: 0,
     knownVocabulary: [],
@@ -130,6 +131,7 @@ export class MemoryStore {
     if (!Array.isArray(p.completedLessonIds)) p.completedLessonIds = [];
     if (!p.lessonProgress || typeof p.lessonProgress !== "object") p.lessonProgress = {};
     if (!p.wordReviews || typeof p.wordReviews !== "object") p.wordReviews = {};
+    if (!Array.isArray(p.uploadedDocs)) p.uploadedDocs = [];
     return p;
   }
 
@@ -399,6 +401,86 @@ export class MemoryStore {
       totalTracked: all.length,
       masteredCount: all.filter((r) => r.mastered).length,
     };
+  }
+
+  async addUploadedDoc(userId, { title, fileName = "note.txt", sentences = [] }) {
+    const profile = await this.getOrCreateProfile(userId);
+    if (!Array.isArray(profile.uploadedDocs)) profile.uploadedDocs = [];
+    const doc = {
+      id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      title: String(title || fileName || "Untitled Lesson").trim().slice(0, 120),
+      fileName: String(fileName || "note.txt").trim().slice(0, 120),
+      sentences: sentences.map((text, idx) => ({
+        index: idx,
+        text: String(text || "").trim(),
+        bestScore: 0,
+        practiced: false,
+        lastSpoken: "",
+        missingWords: [],
+      })),
+      uploadedAt: new Date().toISOString(),
+    };
+    profile.uploadedDocs.unshift(doc);
+    if (profile.uploadedDocs.length > 25) {
+      profile.uploadedDocs = profile.uploadedDocs.slice(0, 25);
+    }
+    profile.updatedAt = new Date().toISOString();
+    await this.save();
+    return doc;
+  }
+
+  async listUploadedDocs(userId) {
+    const profile = await this.getOrCreateProfile(userId);
+    if (!Array.isArray(profile.uploadedDocs)) profile.uploadedDocs = [];
+    return profile.uploadedDocs.map((d) => {
+      const practiced = d.sentences.filter((s) => s.practiced);
+      const avg = practiced.length
+        ? Math.round(practiced.reduce((sum, s) => sum + (s.bestScore || 0), 0) / practiced.length)
+        : 0;
+      return {
+        id: d.id,
+        title: d.title,
+        fileName: d.fileName,
+        sentenceCount: d.sentences.length,
+        practicedCount: practiced.length,
+        averageScore: avg,
+        uploadedAt: d.uploadedAt,
+      };
+    });
+  }
+
+  async getUploadedDoc(userId, docId) {
+    const profile = await this.getOrCreateProfile(userId);
+    if (!Array.isArray(profile.uploadedDocs)) return null;
+    return profile.uploadedDocs.find((d) => d.id === docId) || null;
+  }
+
+  async deleteUploadedDoc(userId, docId) {
+    const profile = await this.getOrCreateProfile(userId);
+    if (!Array.isArray(profile.uploadedDocs)) profile.uploadedDocs = [];
+    profile.uploadedDocs = profile.uploadedDocs.filter((d) => d.id !== docId);
+    profile.updatedAt = new Date().toISOString();
+    await this.save();
+    return this.listUploadedDocs(userId);
+  }
+
+  async recordDocSentenceCheck(userId, { docId, sentenceIndex, spokenAttempt, score, passed, missingWords = [] }) {
+    const profile = await this.getOrCreateProfile(userId);
+    updateStreak(profile);
+    const doc = (profile.uploadedDocs || []).find((d) => d.id === docId);
+    if (!doc) return { doc: null, profile };
+    const sent = doc.sentences[sentenceIndex];
+    if (sent) {
+      sent.practiced = true;
+      sent.lastSpoken = String(spokenAttempt || "").trim().slice(0, 300);
+      sent.missingWords = Array.isArray(missingWords) ? missingWords.slice(0, 20) : [];
+      if (score > (sent.bestScore || 0)) sent.bestScore = score;
+    }
+    profile.todayTurns += 1;
+    profile.xp += passed ? 15 : 5;
+    profile.updatedAt = new Date().toISOString();
+    await this.save();
+    return { doc, profile };
   }
 
   async removeSavedWord(userId, wordId) {

@@ -55,6 +55,12 @@ fun BooksTabContent(
     onSaveWord: (String, String, String) -> Unit,
     onCompleteBook: (String) -> Unit,
     onStartMission: (RoleplayMission) -> Unit,
+    uploadedDocs: List<UploadedDocSummary> = emptyList(),
+    isUploadingDoc: Boolean = false,
+    onPickUploadFile: () -> Unit = {},
+    onPasteNote: (String, String) -> Unit = { _, _ -> },
+    onOpenUploadedDoc: (String) -> Unit = {},
+    onDeleteUploadedDoc: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showFlashcards by remember { mutableStateOf(false) }
@@ -450,6 +456,17 @@ fun BooksTabContent(
                     )
                 }
             }
+        }
+
+        item {
+            UploadedDocsCard(
+                docs = uploadedDocs,
+                isUploading = isUploadingDoc,
+                onPickFile = onPickUploadFile,
+                onPasteNote = onPasteNote,
+                onOpenDoc = onOpenUploadedDoc,
+                onDeleteDoc = onDeleteUploadedDoc,
+            )
         }
 
         item {

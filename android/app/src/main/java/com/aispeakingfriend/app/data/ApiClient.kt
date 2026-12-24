@@ -253,6 +253,47 @@ data class BusinessTranslationResult(
     val quickReplies: List<BusinessQuickReply>,
 )
 
+data class UploadedDocSummary(
+    val id: String,
+    val title: String,
+    val fileName: String,
+    val sentenceCount: Int,
+    val practicedCount: Int,
+    val averageScore: Int,
+)
+
+data class UploadedDocSentence(
+    val index: Int,
+    val text: String,
+    val bestScore: Int,
+    val practiced: Boolean,
+    val lastSpoken: String,
+    val missingWords: List<String>,
+)
+
+data class UploadedDocDetail(
+    val id: String,
+    val title: String,
+    val fileName: String,
+    val sentences: List<UploadedDocSentence>,
+)
+
+data class WordCheckItem(
+    val word: String,
+    val matched: Boolean,
+)
+
+data class DocSentenceCheckResult(
+    val passed: Boolean,
+    val score: Int,
+    val matchedCount: Int,
+    val totalWords: Int,
+    val wordComparison: List<WordCheckItem>,
+    val feedbackKm: String,
+    val doc: UploadedDocDetail,
+    val profile: LearnerProfile,
+)
+
 class ApiClient(private val baseUrl: String) {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val client = OkHttpClient.Builder()
@@ -1049,6 +1090,180 @@ class ApiClient(private val baseUrl: String) {
                     businessChinese = t.optString("businessChinese"),
                     chinesePinyin = t.optString("chinesePinyin"),
                     quickReplies = replies,
+                )
+            }
+        }
+    }
+
+    private fun parseDocDetail(d: JSONObject): UploadedDocDetail {
+        val arr = d.optJSONArray("sentences")
+        val sentences = buildList {
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val s = arr.getJSONObject(i)
+                    val missArr = s.optJSONArray("missingWords")
+                    val miss = buildList {
+                        if (missArr != null) {
+                            for (j in 0 until missArr.length()) add(missArr.optString(j))
+                        }
+                    }
+                    add(
+                        UploadedDocSentence(
+                            index = s.optInt("index", i),
+                            text = s.optString("text"),
+                            bestScore = s.optInt("bestScore", 0),
+                            practiced = s.optBoolean("practiced", false),
+                            lastSpoken = s.optString("lastSpoken"),
+                            missingWords = miss,
+                        )
+                    )
+                }
+            }
+        }
+        return UploadedDocDetail(
+            id = d.optString("id"),
+            title = d.optString("title"),
+            fileName = d.optString("fileName"),
+            sentences = sentences,
+        )
+    }
+
+    private fun parseDocList(arr: org.json.JSONArray?): List<UploadedDocSummary> {
+        if (arr == null) return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val d = arr.getJSONObject(i)
+                add(
+                    UploadedDocSummary(
+                        id = d.optString("id"),
+                        title = d.optString("title"),
+                        fileName = d.optString("fileName"),
+                        sentenceCount = d.optInt("sentenceCount", 0),
+                        practicedCount = d.optInt("practicedCount", 0),
+                        averageScore = d.optInt("averageScore", 0),
+                    )
+                )
+            }
+        }
+    }
+
+    suspend fun fetchUploadedDocs(userId: String): Result<List<UploadedDocSummary>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/docs?userId=${java.net.URLEncoder.encode(userId, "UTF-8")}")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                parseDocList(JSONObject(raw).optJSONArray("docs"))
+            }
+        }
+    }
+
+    suspend fun uploadDoc(
+        userId: String,
+        title: String,
+        fileName: String,
+        contentBase64: String = "",
+        rawText: String = "",
+    ): Result<Pair<UploadedDocDetail, List<UploadedDocSummary>>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject()
+                .put("userId", userId)
+                .put("title", title)
+                .put("fileName", fileName)
+                .put("contentBase64", contentBase64)
+                .put("rawText", rawText)
+                .toString()
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/docs/upload")
+                .post(payload.toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    val msg = runCatching { JSONObject(raw).optString("error") }.getOrNull()
+                    throw IOException(if (!msg.isNullOrBlank()) msg else "Upload failed (${response.code})")
+                }
+                val root = JSONObject(raw)
+                parseDocDetail(root.getJSONObject("doc")) to parseDocList(root.optJSONArray("docs"))
+            }
+        }
+    }
+
+    suspend fun fetchUploadedDocDetail(docId: String, userId: String): Result<UploadedDocDetail> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/docs/$docId?userId=${java.net.URLEncoder.encode(userId, "UTF-8")}")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                parseDocDetail(JSONObject(raw).getJSONObject("doc"))
+            }
+        }
+    }
+
+    suspend fun deleteUploadedDoc(docId: String, userId: String): Result<List<UploadedDocSummary>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/docs/$docId?userId=${java.net.URLEncoder.encode(userId, "UTF-8")}")
+                .delete()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                parseDocList(JSONObject(raw).optJSONArray("docs"))
+            }
+        }
+    }
+
+    suspend fun checkDocSentence(
+        userId: String,
+        docId: String,
+        sentenceIndex: Int,
+        spokenAttempt: String,
+    ): Result<DocSentenceCheckResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject()
+                .put("userId", userId)
+                .put("sentenceIndex", sentenceIndex)
+                .put("spokenAttempt", spokenAttempt)
+                .toString()
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/docs/$docId/check")
+                .post(payload.toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                val root = JSONObject(raw)
+                val ev = root.getJSONObject("evaluation")
+                val compArr = ev.optJSONArray("wordComparison")
+                val comparison = buildList {
+                    if (compArr != null) {
+                        for (i in 0 until compArr.length()) {
+                            val w = compArr.getJSONObject(i)
+                            add(
+                                WordCheckItem(
+                                    word = w.optString("word"),
+                                    matched = w.optString("status") == "matched",
+                                )
+                            )
+                        }
+                    }
+                }
+                DocSentenceCheckResult(
+                    passed = ev.optBoolean("passed", false),
+                    score = ev.optInt("score", 0),
+                    matchedCount = ev.optInt("matchedCount", 0),
+                    totalWords = ev.optInt("totalWords", 0),
+                    wordComparison = comparison,
+                    feedbackKm = ev.optString("feedbackKm"),
+                    doc = parseDocDetail(root.getJSONObject("doc")),
+                    profile = parseProfile(root.optJSONObject("profile")),
                 )
             }
         }

@@ -26,6 +26,11 @@ import {
   BUSINESS_QUICK_TEMPLATES,
   translateBusinessMessage,
 } from "./businessTranslator.mjs";
+import {
+  evaluateDocumentSentence,
+  extractUploadedText,
+  splitIntoPracticeSentences,
+} from "./docParser.mjs";
 
 function loadEnvFile(envPath = resolve(process.cwd(), ".env")) {
   try {
@@ -60,13 +65,13 @@ function sendJson(res, statusCode, payload) {
   res.end(body);
 }
 
-function readJsonBody(req) {
+function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
   return new Promise((resolveBody, rejectBody) => {
     let size = 0;
     const chunks = [];
     req.on("data", (chunk) => {
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) {
+      if (size > maxBytes) {
         rejectBody(Object.assign(new Error("Request body too large"), { statusCode: 413 }));
         req.destroy();
         return;
@@ -142,6 +147,71 @@ export function createAppServer({
       if (method === "GET" && url.pathname === "/api/listening-quiz") {
         const topicId = (url.searchParams.get("topic") || "").trim().slice(0, 40);
         return sendJson(res, 200, getListeningQuiz(topicId));
+      }
+
+      if (method === "GET" && url.pathname === "/api/docs") {
+        const userId = (url.searchParams.get("userId") || "default").trim().slice(0, 64);
+        const docs = await store.listUploadedDocs(userId);
+        return sendJson(res, 200, { docs });
+      }
+
+      if (method === "POST" && url.pathname === "/api/docs/upload") {
+        const body = await readJsonBody(req, 4 * 1024 * 1024); // Up to 4MB for Word/Note uploads
+        const userId = String(body.userId || "default").trim().slice(0, 64);
+        const fileName = String(body.fileName || "lesson.txt").trim();
+        const title = String(body.title || fileName.replace(/\.[^.]+$/, "") || "My Lesson").trim();
+        const extracted = extractUploadedText({
+          fileName,
+          contentBase64: body.contentBase64 || "",
+          rawText: body.rawText || "",
+        });
+        const sentences = splitIntoPracticeSentences(extracted);
+        if (sentences.length === 0) {
+          return sendJson(res, 400, { error: "No readable sentences found in this file." });
+        }
+        const doc = await store.addUploadedDoc(userId, { title, fileName, sentences });
+        const docs = await store.listUploadedDocs(userId);
+        return sendJson(res, 200, { doc, docs });
+      }
+
+      if (method === "POST" && /^\/api\/docs\/[^/]+\/check$/.test(url.pathname)) {
+        const docId = decodeURIComponent(url.pathname.split("/")[3] || "").trim();
+        const body = await readJsonBody(req);
+        const userId = String(body.userId || "default").trim().slice(0, 64);
+        const sentenceIndex = Number(body.sentenceIndex);
+        const spokenAttempt = String(body.spokenAttempt || "").trim();
+        const doc = await store.getUploadedDoc(userId, docId);
+        if (!doc) return sendJson(res, 404, { error: "Uploaded lesson file not found." });
+        if (!Number.isInteger(sentenceIndex) || sentenceIndex < 0 || sentenceIndex >= doc.sentences.length) {
+          return sendJson(res, 400, { error: "Invalid sentenceIndex." });
+        }
+        if (!spokenAttempt) return sendJson(res, 400, { error: "spokenAttempt is required." });
+        const targetText = doc.sentences[sentenceIndex].text;
+        const evaluation = evaluateDocumentSentence(targetText, spokenAttempt);
+        const { doc: updatedDoc, profile } = await store.recordDocSentenceCheck(userId, {
+          docId,
+          sentenceIndex,
+          spokenAttempt,
+          score: evaluation.score,
+          passed: evaluation.passed,
+          missingWords: evaluation.missingWords,
+        });
+        return sendJson(res, 200, { evaluation, doc: updatedDoc, profile });
+      }
+
+      if (method === "GET" && url.pathname.startsWith("/api/docs/")) {
+        const docId = decodeURIComponent(url.pathname.slice("/api/docs/".length)).trim();
+        const userId = (url.searchParams.get("userId") || "default").trim().slice(0, 64);
+        const doc = await store.getUploadedDoc(userId, docId);
+        if (!doc) return sendJson(res, 404, { error: "Uploaded lesson file not found." });
+        return sendJson(res, 200, { doc });
+      }
+
+      if (method === "DELETE" && url.pathname.startsWith("/api/docs/")) {
+        const docId = decodeURIComponent(url.pathname.slice("/api/docs/".length)).trim();
+        const userId = (url.searchParams.get("userId") || "default").trim().slice(0, 64);
+        const docs = await store.deleteUploadedDoc(userId, docId);
+        return sendJson(res, 200, { docs });
       }
 
       if (method === "GET" && url.pathname === "/api/business-templates") {

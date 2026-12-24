@@ -506,6 +506,20 @@
     }
     .quiz-opt.correct { background: rgba(16, 185, 129, 0.22); border-color: var(--emerald); color: #6ee7b7; }
     .quiz-opt.wrong { background: rgba(239, 68, 68, 0.22); border-color: var(--danger); color: #fca5a5; }
+    .word-diff-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 8px;
+    }
+    .w-pill {
+      padding: 3px 8px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .w-pill.ok { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .w-pill.miss { background: rgba(239, 68, 68, 0.22); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); text-decoration: underline wavy; }
   </style>
 </head>
 <body>
@@ -544,6 +558,26 @@
           </div>
         </div>
 
+        <div class="section-card" style="border-color:rgba(6,182,212,0.4);background:linear-gradient(135deg,rgba(6,182,212,0.12),rgba(59,130,246,0.1));">
+          <div class="section-title">
+            <span>📂 អាប់ឡូតឯកសារមេរៀនផ្ទាល់ខ្លួន (Note / Word)</span>
+          </div>
+          <div style="font-size:12.5px;color:#cbd5e1;">
+            អាប់ឡូត File <strong>.txt, .md, ឬ Word (.docx)</strong> — អាចអាន ស្ដាប់សំឡេងជនជាតិដើម ត្រាប់និយាយតាម និងពិនិត្យដាក់ពិន្ទុរាល់កំហុសពាក្យ!
+          </div>
+          <input type="file" id="docFileInput" accept=".txt,.md,.docx" class="hidden" />
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" id="uploadDocBtn">📂 អាប់ឡូត File (Word / Note)</button>
+            <button class="btn btn-ghost btn-sm" id="togglePasteDocBtn">📝 ឬ Paste អត្ថបទមេរៀន</button>
+          </div>
+          <div id="pasteDocBox" class="hidden" style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+            <input type="text" id="pasteDocTitle" class="search-input" placeholder="ចំណងជើងមេរៀន (ឧ. My Speaking Note)..." />
+            <textarea id="pasteDocText" rows="4" class="search-input" style="resize:vertical;font-family:inherit;" placeholder="Paste អត្ថបទអង់គ្លេសដែលបងចង់ហាត់អាន និងត្រាប់និយាយតាមនៅទីនេះ..."></textarea>
+            <button class="btn btn-emerald btn-sm" id="savePasteDocBtn" style="align-self:flex-start;">✅ រក្សាទុក & ចាប់ផ្ដើមហាត់</button>
+          </div>
+          <div id="uploadedDocsList" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+
         <div class="filter-bar">
           <input type="text" id="bookSearch" class="search-input" placeholder="🔍 ស្វែងរកសៀវភៅមេរៀន (ឧ. Coffee, Hotel, Interview, សុខភាព...)" />
           <div class="pill-row" id="levelPills">
@@ -560,6 +594,9 @@
 
       <!-- BOOK READER VIEW -->
       <div id="bookReaderView" class="hidden" style="display:flex;flex-direction:column;gap:14px;"></div>
+
+      <!-- UPLOADED DOCUMENT READER VIEW -->
+      <div id="docReaderView" class="hidden" style="display:flex;flex-direction:column;gap:14px;"></div>
     </section>
 
     <!-- TAB 1: AI CHAT -->
@@ -2217,6 +2254,259 @@
       try { recognition.start(); } catch {}
     });
 
+    // ==================== UPLOADED LESSON FILES (WORD / NOTE) ====================
+    let uploadedDocs = [];
+    let currentDoc = null;
+
+    async function loadUploadedDocs() {
+      try {
+        const res = await fetch(`/api/docs?userId=${encodeURIComponent(userId)}`);
+        const data = await res.json();
+        uploadedDocs = data.docs || [];
+        renderUploadedDocsList();
+      } catch {}
+    }
+
+    function renderUploadedDocsList() {
+      const box = document.getElementById("uploadedDocsList");
+      if (!box) return;
+      box.innerHTML = "";
+      uploadedDocs.forEach((d) => {
+        const row = document.createElement("div");
+        row.className = "vocab-item";
+        row.innerHTML = `
+          <div style="cursor:pointer;flex:1;" class="doc-open-hit">
+            <div style="font-weight:700;font-size:14px;">📄 ${d.title}</div>
+            <div style="font-size:11.5px;color:var(--muted);">${d.fileName} • ${d.practicedCount}/${d.sentenceCount} ប្រយោគ • ពិន្ទុមធ្យម ${d.averageScore}%</div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-primary btn-sm doc-open-btn">បើកហាត់</button>
+            <button class="btn btn-ghost btn-sm doc-del-btn">🗑️</button>
+          </div>
+        `;
+        row.querySelector(".doc-open-hit").onclick = () => openUploadedDoc(d.id);
+        row.querySelector(".doc-open-btn").onclick = () => openUploadedDoc(d.id);
+        row.querySelector(".doc-del-btn").onclick = async () => {
+          const r = await fetch(`/api/docs/${encodeURIComponent(d.id)}?userId=${encodeURIComponent(userId)}`, { method: "DELETE" });
+          const data = await r.json();
+          uploadedDocs = data.docs || [];
+          renderUploadedDocsList();
+        };
+        box.appendChild(row);
+      });
+    }
+
+    async function openUploadedDoc(docId) {
+      stopAutoPlay();
+      setStatus("កំពុងបើកឯកសារមេរៀន...");
+      const res = await fetch(`/api/docs/${encodeURIComponent(docId)}?userId=${encodeURIComponent(userId)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        setStatus(data.error || "មិនអាចបើកឯកសារបានទេ", "error");
+        return;
+      }
+      currentDoc = data.doc;
+      document.getElementById("booksListView").classList.add("hidden");
+      document.getElementById("bookReaderView").classList.add("hidden");
+      const view = document.getElementById("docReaderView");
+      view.classList.remove("hidden");
+      renderDocReader();
+      setStatus(`📄 កំពុងហាត់ឯកសារ៖ ${currentDoc.title} (${currentDoc.sentences.length} ប្រយោគ)`);
+    }
+
+    function closeUploadedDoc() {
+      stopAutoPlay();
+      currentDoc = null;
+      document.getElementById("docReaderView").classList.add("hidden");
+      document.getElementById("booksListView").classList.remove("hidden");
+      loadUploadedDocs();
+    }
+
+    function renderDocReader() {
+      const view = document.getElementById("docReaderView");
+      if (!currentDoc) return;
+      const practiced = currentDoc.sentences.filter((s) => s.practiced);
+      const avg = practiced.length
+        ? Math.round(practiced.reduce((sum, s) => sum + (s.bestScore || 0), 0) / practiced.length)
+        : 0;
+
+      view.innerHTML = `
+        <div class="reader-header">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-ghost btn-sm" id="backFromDocBtn">← ត្រឡប់ក្រោយ</button>
+            <span class="badge done">🏆 ពិន្ទុមធ្យម ${avg}% • ${practiced.length}/${currentDoc.sentences.length} ប្រយោគ</span>
+          </div>
+          <div style="font-size:18px;font-weight:800;">📄 ${currentDoc.title}</div>
+          <div class="progress-track"><div class="progress-fill" style="width:${Math.round((practiced.length / Math.max(1, currentDoc.sentences.length)) * 100)}%"></div></div>
+          <div class="reader-actions">
+            <button class="btn btn-primary btn-sm" id="docAutoPlayBtn">▶ ស្ដាប់ឯកសារទាំងមូល</button>
+            <button class="btn btn-amber btn-sm" id="docAutoShadowBtn">🎧 Auto-Shadow ទាំងមូល</button>
+          </div>
+        </div>
+        <div id="docSentencesList" style="display:flex;flex-direction:column;gap:10px;"></div>
+      `;
+
+      document.getElementById("backFromDocBtn").onclick = closeUploadedDoc;
+
+      const playSequence = (withPause) => {
+        if (shadowingActive) {
+          stopShadowing();
+          return;
+        }
+        shadowingActive = true;
+        let i = 0;
+        const step = () => {
+          if (!shadowingActive || i >= currentDoc.sentences.length) {
+            stopShadowing();
+            return;
+          }
+          const s = currentDoc.sentences[i];
+          setStatus(`🔊 ប្រយោគ #${i + 1}: "${s.text}"`);
+          i += 1;
+          speakText(s.text, "en-US", () => {
+            if (!shadowingActive) return;
+            shadowingTimer = setTimeout(step, withPause ? 2600 : 400);
+          });
+        };
+        step();
+      };
+
+      document.getElementById("docAutoPlayBtn").onclick = () => playSequence(false);
+      document.getElementById("docAutoShadowBtn").onclick = () => playSequence(true);
+
+      const list = document.getElementById("docSentencesList");
+      currentDoc.sentences.forEach((s, idx) => {
+        const card = document.createElement("div");
+        card.className = "section-card";
+        if (s.bestScore >= 75) card.style.borderColor = "var(--emerald)";
+        card.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span style="font-size:12px;color:var(--muted);font-weight:700;">ប្រយោគ #${idx + 1}</span>
+            <span class="badge ${s.bestScore >= 75 ? "done" : ""}">${s.practiced ? `ពិន្ទុខ្ពស់បំផុត៖ ${s.bestScore}%` : "មិនទាន់ហាត់"}</span>
+          </div>
+          <div style="font-size:15.5px;font-weight:700;line-height:1.5;"></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+            <button class="btn btn-ghost btn-sm d-listen">🔊 ស្ដាប់ជនជាតិដើម</button>
+            <button class="btn btn-primary btn-sm d-check">🎤 ត្រាប់និយាយ & ពិនិត្យកំហុស</button>
+          </div>
+          <div class="d-result hidden"></div>
+        `;
+        card.querySelector("div:nth-child(2)").textContent = s.text;
+        card.querySelector(".d-listen").onclick = () => { stopAutoPlay(); speakText(s.text, "en-US"); };
+        card.querySelector(".d-check").onclick = () => {
+          stopAutoPlay();
+          const resBox = card.querySelector(".d-result");
+          const evaluate = async (spoken) => {
+            if (!spoken || !spoken.trim()) return;
+            const r = await fetch(`/api/docs/${encodeURIComponent(currentDoc.id)}/check`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ userId, sentenceIndex: idx, spokenAttempt: spoken.trim() }),
+            });
+            const data = await r.json();
+            if (!r.ok) {
+              setStatus(data.error || "Check failed", "error");
+              return;
+            }
+            currentDoc = data.doc;
+            updateProfileUI(data.profile);
+            const ev = data.evaluation;
+            resBox.classList.remove("hidden");
+            const pillsHtml = (ev.wordComparison || [])
+              .map((w) => `<span class="w-pill ${w.status === "matched" ? "ok" : "miss"}">${w.status === "matched" ? "✓" : "✕"} ${w.word}</span>`)
+              .join("");
+            resBox.innerHTML = `
+              <div class="d-feedback ${ev.passed ? "" : "retry"}">
+                <div><strong>ពិន្ទុ៖ ${ev.score}%</strong> (${ev.matchedCount}/${ev.totalWords} ពាក្យត្រូវ)</div>
+                <div style="margin-top:2px;">អ្នកនិយាយ៖ "${spoken.trim()}"</div>
+                <div style="margin-top:2px;">${ev.feedbackKm}</div>
+              </div>
+              <div class="word-diff-row">${pillsHtml}</div>
+            `;
+            setStatus(`📊 ប្រយោគ #${idx + 1}៖ បាន ${ev.score}%!`, ev.passed ? "success" : "error");
+          };
+
+          if (!recognition) {
+            const typed = prompt(`សាកវាយប្រយោគនេះដើម្បីពិនិត្យកំហុស៖\n${s.text}`);
+            if (typed) evaluate(typed);
+            return;
+          }
+          setStatus(`🎤 កំពុងស្ដាប់ប្រយោគ #${idx + 1}... សូមអាន៖ "${s.text}"`);
+          recognition.lang = nativeAccent;
+          recognition.onresult = (e) => {
+            const txt = e.results[0]?.[0]?.transcript || "";
+            if (txt.trim()) evaluate(txt.trim());
+          };
+          try { recognition.start(); } catch {}
+        };
+        list.appendChild(card);
+      });
+    }
+
+    document.getElementById("uploadDocBtn").addEventListener("click", () => {
+      document.getElementById("docFileInput").click();
+    });
+    document.getElementById("togglePasteDocBtn").addEventListener("click", () => {
+      document.getElementById("pasteDocBox").classList.toggle("hidden");
+    });
+
+    document.getElementById("docFileInput").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        setStatus(`⏳ កំពុងអាប់ឡូត "${file.name}"...`);
+        try {
+          const res = await fetch("/api/docs/upload", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              userId,
+              fileName: file.name,
+              title: file.name.replace(/\.[^.]+$/, ""),
+              contentBase64: reader.result,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Upload failed");
+          uploadedDocs = data.docs || [];
+          renderUploadedDocsList();
+          openUploadedDoc(data.doc.id);
+          setStatus(`✅ អាប់ឡូត "${file.name}" រួចរាល់ (${data.doc.sentences.length} ប្រយោគ)!`, "success");
+        } catch (err) {
+          setStatus(err.message || "អាប់ឡូតមិនជោគជ័យទេ", "error");
+        } finally {
+          e.target.value = "";
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById("savePasteDocBtn").addEventListener("click", async () => {
+      const title = document.getElementById("pasteDocTitle").value.trim() || "My Lesson Note";
+      const rawText = document.getElementById("pasteDocText").value.trim();
+      if (!rawText) {
+        setStatus("សូម Paste អត្ថបទមេរៀនជាមុនសិន!", "error");
+        return;
+      }
+      const res = await fetch("/api/docs/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, title, fileName: `${title}.txt`, rawText }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatus(data.error || "Failed to save note", "error");
+        return;
+      }
+      document.getElementById("pasteDocTitle").value = "";
+      document.getElementById("pasteDocText").value = "";
+      document.getElementById("pasteDocBox").classList.add("hidden");
+      uploadedDocs = data.docs || [];
+      renderUploadedDocsList();
+      openUploadedDoc(data.doc.id);
+    });
+
     // ==================== BOOTSTRAP ====================
     (async function init() {
       try {
@@ -2232,7 +2522,7 @@
           text: "សួស្តី! ខ្ញុំជាមិត្តភក្តិហាត់និយាយរបស់អ្នក។ Hi! Tap 🎤 to speak or choose a Lesson Book to practice!",
           speakLanguage: "en-US",
         });
-        await loadBooks();
+        await Promise.all([loadBooks(), loadUploadedDocs()]);
       } catch (err) {
         setStatus("មិនអាចភ្ជាប់ទៅ Backend បានទេ", "error");
       }

@@ -386,3 +386,55 @@ test("GET /api/business-templates and POST /api/business-translate work end-to-e
     await srv.close();
   }
 });
+
+test("Upload Note (.txt) & Word (.docx) files and check word-by-word speaking errors", async () => {
+  const srv = await startTestServer();
+  try {
+    // 1. Upload .txt note via base64
+    const noteText = "Good morning everyone.\nI want to practice English speaking every day.";
+    const upRes = await fetch(`${srv.baseUrl}/api/docs/upload`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId: "doc-user",
+        fileName: "my_lesson.txt",
+        contentBase64: Buffer.from(noteText, "utf8").toString("base64"),
+      }),
+    });
+    assert.equal(upRes.status, 200);
+    const upData = await upRes.json();
+    assert.equal(upData.doc.sentences.length, 2);
+    const docId = upData.doc.id;
+
+    // 2. Check sentence with a missing word -> detailed wordComparison & score
+    const chkRes = await fetch(`${srv.baseUrl}/api/docs/${encodeURIComponent(docId)}/check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId: "doc-user",
+        sentenceIndex: 1,
+        spokenAttempt: "I want to practice English every day",
+      }),
+    });
+    assert.equal(chkRes.status, 200);
+    const chkData = await chkRes.json();
+    assert.equal(chkData.evaluation.passed, true);
+    assert.ok(chkData.evaluation.missingWords.includes("speaking"));
+    assert.ok(chkData.evaluation.wordComparison.some((w) => w.word === "speaking" && w.status === "missing"));
+    assert.ok(chkData.evaluation.wordComparison.some((w) => w.word === "English" && w.status === "matched"));
+
+    // 3. List & delete uploaded doc
+    const listRes = await fetch(`${srv.baseUrl}/api/docs?userId=doc-user`);
+    const listData = await listRes.json();
+    assert.equal(listData.docs.length, 1);
+    assert.equal(listData.docs[0].practicedCount, 1);
+
+    const delRes = await fetch(`${srv.baseUrl}/api/docs/${encodeURIComponent(docId)}?userId=doc-user`, {
+      method: "DELETE",
+    });
+    const delData = await delRes.json();
+    assert.equal(delData.docs.length, 0);
+  } finally {
+    await srv.close();
+  }
+});
