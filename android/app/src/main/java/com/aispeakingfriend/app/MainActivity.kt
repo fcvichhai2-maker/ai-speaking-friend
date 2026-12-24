@@ -2,11 +2,16 @@ package com.aispeakingfriend.app
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -28,6 +33,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,6 +49,53 @@ import com.aispeakingfriend.app.data.SpeakingTestResult
 import com.aispeakingfriend.app.voice.VoiceController
 import kotlinx.coroutines.launch
 
+// Professional Dark Palette
+private val BgDark = Color(0xFF0A0D14)
+private val CardDark = Color(0xFF141923)
+private val CardElevated = Color(0xFF1B2230)
+private val BorderSubtle = Color(0xFF283246)
+private val TextPrimary = Color(0xFFF3F6FC)
+private val TextMuted = Color(0xFF94A3B8)
+
+private val AccentBlue = Color(0xFF3B82F6)
+private val AccentCyan = Color(0xFF06B6D4)
+private val AccentEmerald = Color(0xFF10B981)
+private val AccentPurple = Color(0xFF8B5CF6)
+private val AccentAmber = Color(0xFFF59E0B)
+private val AccentGold = Color(0xFFFACC15)
+private val AccentRed = Color(0xFFEF4444)
+
+private val UserBubbleBg = Color(0xFF1D4ED8)
+private val AiBubbleBg = Color(0xFF161D2B)
+private val MissionCardBg = Color(0xFF1E1736)
+private val QuizCardBg = Color(0xFF0F262E)
+private val TestCardBg = Color(0xFF102A22)
+
+private val ProDarkColorScheme = darkColorScheme(
+    primary = AccentBlue,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFF1E3A8A),
+    onPrimaryContainer = Color(0xFFDBEAFE),
+    secondary = AccentCyan,
+    onSecondary = Color(0xFF042F2E),
+    secondaryContainer = Color(0xFF134E4A),
+    onSecondaryContainer = Color(0xFFCCFBF1),
+    tertiary = AccentPurple,
+    onTertiary = Color.White,
+    tertiaryContainer = MissionCardBg,
+    onTertiaryContainer = Color(0xFFEDE9FE),
+    background = BgDark,
+    onBackground = TextPrimary,
+    surface = CardDark,
+    onSurface = TextPrimary,
+    surfaceVariant = CardElevated,
+    onSurfaceVariant = TextMuted,
+    outline = BorderSubtle,
+    error = AccentRed,
+    errorContainer = Color(0xFF450A0A),
+    onErrorContainer = Color(0xFFFECACA),
+)
+
 data class ChatMessage(
     val id: Long,
     val fromUser: Boolean,
@@ -56,9 +109,16 @@ data class ChatMessage(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.parseColor("#0A0D14")),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.parseColor("#0A0D14")),
+        )
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+            MaterialTheme(colorScheme = ProDarkColorScheme) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = BgDark,
+                ) {
                     SpeakingFriendApp()
                 }
             }
@@ -76,7 +136,7 @@ private fun SpeakingFriendApp() {
     var selectedTab by remember { mutableStateOf(0) } // 0 = Chat, 1 = Daily & Quiz, 2 = Missions & Saved
     var learningDirection by remember { mutableStateOf("km_to_en") }
     var slowSpeech by remember { mutableStateOf(false) }
-    var khmerMicMode by remember { mutableStateOf(false) } // Toggle 🇰🇭 Khmer vs 🇺🇸 English Mic in Chat
+    var khmerMicMode by remember { mutableStateOf(false) }
     var profile by remember { mutableStateOf(LearnerProfile()) }
     var messages by remember {
         mutableStateOf(
@@ -126,7 +186,6 @@ private fun SpeakingFriendApp() {
         else -> "en-US"
     }
 
-    // Load initial profile & saved words count for the streak/progress header
     LaunchedEffect(Unit) {
         apiClient.fetchProfile(userId).onSuccess { profile = it }
         apiClient.fetchSavedWords(userId).onSuccess { savedWords = it }
@@ -174,7 +233,7 @@ private fun SpeakingFriendApp() {
             apiClient.saveWord(userId, english, khmer, pronunciationHint)
                 .onSuccess {
                     savedWords = it
-                    statusBanner = "បានរក្សាទុកពាក្យ៖ $english"
+                    statusBanner = "⭐ បានរក្សាទុក៖ $english"
                 }
                 .onFailure { err -> errorBanner = err.message ?: "Unable to save word." }
         }
@@ -328,64 +387,111 @@ private fun SpeakingFriendApp() {
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
-        // Header + Daily Streak & Progress Dashboard
-        Row(
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BgDark)
+            .systemBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        // Header Card
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = CardDark),
+            border = BorderStroke(1.dp, BorderSubtle),
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("AI Speaking Friend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    "🔥 ${profile.streakDays}d • ${profile.level} • ${profile.totalTurns} turns • ⭐ ${savedWords.size}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(
-                    selected = slowSpeech,
-                    onClick = { slowSpeech = !slowSpeech },
-                    label = { Text(if (slowSpeech) "🐢 0.75x" else "1.0x") },
-                )
-                AssistChip(
-                    onClick = {
-                        learningDirection = if (learningDirection == "km_to_en") "en_to_km" else "km_to_en"
-                        pendingRepeatTarget = null
-                    },
-                    label = { Text(if (learningDirection == "km_to_en") "KM→EN" else "EN→KM") },
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "AI Speaking Friend",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        "🔥 ${profile.streakDays}d • ${profile.level} • ⭐ ${savedWords.size}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AccentAmber,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = slowSpeech,
+                        onClick = { slowSpeech = !slowSpeech },
+                        label = { Text(if (slowSpeech) "🐢 0.75x" else "1.0x", fontWeight = FontWeight.SemiBold) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = CardElevated,
+                            labelColor = TextPrimary,
+                            selectedContainerColor = AccentAmber,
+                            selectedLabelColor = Color.Black,
+                        ),
+                        border = BorderStroke(1.dp, if (slowSpeech) AccentAmber else BorderSubtle),
+                    )
+                    AssistChip(
+                        onClick = {
+                            learningDirection = if (learningDirection == "km_to_en") "en_to_km" else "km_to_en"
+                            pendingRepeatTarget = null
+                        },
+                        label = {
+                            Text(
+                                if (learningDirection == "km_to_en") "KM→EN" else "EN→KM",
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black,
+                            )
+                        },
+                        colors = AssistChipDefaults.assistChipColors(containerColor = AccentCyan),
+                        border = null,
+                    )
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-        // 3-Tab Navigation
-        TabRow(selectedTabIndex = selectedTab) {
-            Tab(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                text = { Text("សន្ទនា") },
+        // Distinct Colored 3-Tab Pill Bar
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val tabItems = listOf(
+                Triple(0, "💬 សន្ទនា", AccentBlue),
+                Triple(1, "📖 ពាក្យ & តេស្ត", AccentEmerald),
+                Triple(2, "🎯 បេសកកម្ម", AccentPurple),
             )
-            Tab(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                text = { Text("ពាក្យ & តេស្ត") },
-            )
-            Tab(
-                selected = selectedTab == 2,
-                onClick = { selectedTab = 2 },
-                text = { Text("បេសកកម្ម & ចាំ") },
-            )
+            tabItems.forEach { (index, label, color) ->
+                val isSelected = selectedTab == index
+                Button(
+                    onClick = { selectedTab = index },
+                    modifier = Modifier.weight(1f).height(40.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isSelected) color else CardDark,
+                        contentColor = if (isSelected) Color.White else TextMuted,
+                    ),
+                    border = BorderStroke(1.dp, if (isSelected) color else BorderSubtle),
+                ) {
+                    Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
         }
 
         if (errorBanner != null) {
             Spacer(modifier = Modifier.height(6.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF3F1116)),
+                border = BorderStroke(1.dp, AccentRed),
+            ) {
                 Text(
                     text = errorBanner.orEmpty(),
-                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    color = Color(0xFFFECACA),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(10.dp),
                 )
@@ -394,10 +500,14 @@ private fun SpeakingFriendApp() {
 
         if (statusBanner != null) {
             Spacer(modifier = Modifier.height(6.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0E2F24)),
+                border = BorderStroke(1.dp, AccentEmerald),
+            ) {
                 Text(
                     text = statusBanner.orEmpty(),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = Color(0xFFA7F3D0),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(8.dp),
                 )
@@ -412,7 +522,9 @@ private fun SpeakingFriendApp() {
                 val mission = activeMission
                 if (mission != null) {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MissionCardBg),
+                        border = BorderStroke(1.dp, AccentPurple),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
@@ -424,14 +536,16 @@ private fun SpeakingFriendApp() {
                                     "🎯 បេសកកម្ម៖ ${mission.titleKm}",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFD8B4FE),
                                 )
                                 Text(
                                     "គោលដៅ៖ ${mission.goalKm}",
                                     style = MaterialTheme.typography.bodySmall,
+                                    color = TextPrimary,
                                 )
                             }
                             IconButton(onClick = { activeMission = null }) {
-                                Icon(Icons.Default.Close, contentDescription = "Exit mission")
+                                Icon(Icons.Default.Close, contentDescription = "Exit mission", tint = AccentRed)
                             }
                         }
                     }
@@ -453,9 +567,9 @@ private fun SpeakingFriendApp() {
                     if (partialSpeech.isNotBlank()) {
                         item {
                             Text(
-                                "Listening: $partialSpeech",
+                                "🎙️ Listening: $partialSpeech",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = AccentCyan,
                             )
                         }
                     }
@@ -463,7 +577,7 @@ private fun SpeakingFriendApp() {
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Quick Helper Chips + Khmer/English Mic Switch
+                // Color-Coded Quick Helper Chips + Khmer/English Mic Switch
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -472,25 +586,43 @@ private fun SpeakingFriendApp() {
                         FilterChip(
                             selected = khmerMicMode,
                             onClick = { khmerMicMode = !khmerMicMode },
-                            label = { Text(if (khmerMicMode) "🎤 ខ្មែរ (KH)" else "🎤 អង់គ្លេស (EN)") },
+                            label = {
+                                Text(
+                                    if (khmerMicMode) "🎤 ខ្មែរ (KH)" else "🎤 អង់គ្លេស (EN)",
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = CardElevated,
+                                labelColor = AccentCyan,
+                                selectedContainerColor = AccentPurple,
+                                selectedLabelColor = Color.White,
+                            ),
+                            border = BorderStroke(1.dp, if (khmerMicMode) AccentPurple else AccentCyan),
                         )
                     }
                     item {
                         AssistChip(
                             onClick = { handleSpokenOrTyped("សូមពន្យល់ប្រយោគមុនជាភាសាខ្មែរឱ្យច្បាស់បន្តិច") },
-                            label = { Text("ពន្យល់ជាខ្មែរ") },
+                            label = { Text("ពន្យល់ជាខ្មែរ", color = AccentAmber) },
+                            colors = AssistChipDefaults.assistChipColors(containerColor = CardDark),
+                            border = BorderStroke(1.dp, AccentAmber.copy(alpha = 0.6f)),
                         )
                     }
                     item {
                         AssistChip(
                             onClick = { handleSpokenOrTyped("សូមឱ្យឧទាហរណ៍ប្រើប្រាស់ ១ ប្រយោគ") },
-                            label = { Text("ឱ្យឧទាហរណ៍ ១") },
+                            label = { Text("ឱ្យឧទាហរណ៍ ១", color = AccentEmerald) },
+                            colors = AssistChipDefaults.assistChipColors(containerColor = CardDark),
+                            border = BorderStroke(1.dp, AccentEmerald.copy(alpha = 0.6f)),
                         )
                     }
                     item {
                         AssistChip(
                             onClick = { handleSpokenOrTyped("សូមបង្រៀនពាក្យអង់គ្លេសថ្មី ១ ពាក្យប្រចាំថ្ងៃ") },
-                            label = { Text("បង្រៀនពាក្យថ្មី") },
+                            label = { Text("បង្រៀនពាក្យថ្មី", color = AccentBlue) },
+                            colors = AssistChipDefaults.assistChipColors(containerColor = CardDark),
+                            border = BorderStroke(1.dp, AccentBlue.copy(alpha = 0.6f)),
                         )
                     }
                     item {
@@ -501,14 +633,16 @@ private fun SpeakingFriendApp() {
                                     voiceController.speak(lastAi.text, lastAi.speakLanguage, speechRate)
                                 }
                             },
-                            label = { Text("🔊 ស្ដាប់ម្ដងទៀត") },
+                            label = { Text("🔊 ស្ដាប់ម្ដងទៀត", color = AccentCyan) },
+                            colors = AssistChipDefaults.assistChipColors(containerColor = CardDark),
+                            border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.6f)),
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Text fallback + Mic button
+                // Input Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -517,24 +651,45 @@ private fun SpeakingFriendApp() {
                     OutlinedTextField(
                         value = draftText,
                         onValueChange = { draftText = it },
-                        placeholder = { Text(if (khmerMicMode) "និយាយ ឬវាយជាខ្មែរ..." else "វាយជាខ្មែរ ឬអង់គ្លេស...") },
+                        placeholder = {
+                            Text(
+                                if (khmerMicMode) "និយាយ ឬវាយជាខ្មែរ..." else "វាយជាខ្មែរ ឬអង់គ្លេស...",
+                                color = TextMuted,
+                            )
+                        },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = CardDark,
+                            unfocusedContainerColor = CardDark,
+                            focusedBorderColor = AccentBlue,
+                            unfocusedBorderColor = BorderSubtle,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                        ),
                     )
-                    IconButton(
+                    FilledIconButton(
                         onClick = {
                             val toSend = draftText
                             draftText = ""
                             handleSpokenOrTyped(toSend)
                         },
                         enabled = draftText.isNotBlank() && !isSending,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = AccentEmerald,
+                            contentColor = Color.White,
+                            disabledContainerColor = CardElevated,
+                            disabledContentColor = TextMuted,
+                        ),
                     ) {
                         Icon(Icons.Default.Send, contentDescription = "Send message")
                     }
                     FloatingActionButton(
                         onClick = { triggerMic() },
                         shape = CircleShape,
-                        containerColor = if (isListening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        containerColor = if (isListening) AccentRed else AccentBlue,
+                        contentColor = Color.White,
                     ) {
                         Icon(
                             imageVector = if (isListening || isSpeaking) Icons.Default.Stop else Icons.Default.Mic,
@@ -550,19 +705,33 @@ private fun SpeakingFriendApp() {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilterChip(
-                        selected = !showListeningQuiz,
+                    Button(
                         onClick = { showListeningQuiz = false },
-                        label = { Text("📖 ពាក្យ & តេស្តនិយាយ") },
-                    )
-                    FilterChip(
-                        selected = showListeningQuiz,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (!showListeningQuiz) AccentEmerald else CardDark,
+                            contentColor = if (!showListeningQuiz) Color.White else TextMuted,
+                        ),
+                        border = BorderStroke(1.dp, if (!showListeningQuiz) AccentEmerald else BorderSubtle),
+                    ) {
+                        Text("📖 ពាក្យ & តេស្តនិយាយ", fontWeight = FontWeight.Bold)
+                    }
+                    Button(
                         onClick = {
                             showListeningQuiz = true
                             loadListeningQuiz(dailyLesson?.topicId.orEmpty())
                         },
-                        label = { Text("🎧 តេស្តស្ដាប់") },
-                    )
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (showListeningQuiz) AccentCyan else CardDark,
+                            contentColor = if (showListeningQuiz) Color.Black else TextMuted,
+                        ),
+                        border = BorderStroke(1.dp, if (showListeningQuiz) AccentCyan else BorderSubtle),
+                    ) {
+                        Text("🎧 តេស្តស្ដាប់", fontWeight = FontWeight.Bold)
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -571,39 +740,48 @@ private fun SpeakingFriendApp() {
                     val quiz = listeningQuiz
                     if (isLoadingDaily && quiz == null) {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+                            CircularProgressIndicator(color = AccentCyan)
                         }
                     } else if (quiz != null && quiz.questions.isNotEmpty()) {
                         val isFinished = quizIndex >= quiz.questions.size
                         if (isFinished) {
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = QuizCardBg),
+                                border = BorderStroke(1.dp, AccentCyan),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
                                     Text(
                                         "🎉 បញ្ចប់តេស្តស្ដាប់!",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
+                                        color = TextPrimary,
                                     )
                                     Text(
                                         "ពិន្ទុរបស់បង៖ $quizScore / ${quiz.questions.size}",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AccentGold,
                                     )
-                                    FilledTonalButton(onClick = { loadListeningQuiz(quiz.topicId) }) {
-                                        Text("តេស្តម្ដងទៀត")
+                                    Button(
+                                        onClick = { loadListeningQuiz(quiz.topicId) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = Color.Black),
+                                    ) {
+                                        Text("តេស្តម្ដងទៀត", fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
                         } else {
                             val q = quiz.questions[quizIndex]
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = QuizCardBg),
+                                border = BorderStroke(1.dp, AccentCyan),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(
@@ -614,23 +792,39 @@ private fun SpeakingFriendApp() {
                                         "សំណួរទី ${quizIndex + 1} / ${quiz.questions.size} • ពិន្ទុ៖ $quizScore",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
+                                        color = AccentGold,
                                     )
                                     Button(
                                         onClick = { voiceController.speak(q.audioEn, "en-US", speechRate) },
                                         modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = AccentBlue, contentColor = Color.White),
                                     ) {
                                         Icon(Icons.Default.Headphones, contentDescription = null)
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("ចុចស្ដាប់ប្រយោគអង់គ្លេស 🔊")
+                                        Text("ចុចស្ដាប់ប្រយោគអង់គ្លេស 🔊", fontWeight = FontWeight.Bold)
                                     }
                                     Text(
                                         "តើប្រយោគដែលបងទើបស្ដាប់ប្រែជាខ្មែរថាម៉េច?",
                                         style = MaterialTheme.typography.bodyMedium,
+                                        color = TextPrimary,
                                     )
                                     q.optionsKm.forEach { opt ->
                                         val isPicked = quizSelectedOption == opt
                                         val isCorrect = opt == q.correctKm
-                                        OutlinedButton(
+                                        val btnBg = when {
+                                            quizSelectedOption == null -> CardDark
+                                            isCorrect -> Color(0xFF065F46)
+                                            isPicked -> Color(0xFF7F1D1D)
+                                            else -> CardDark
+                                        }
+                                        val borderCol = when {
+                                            quizSelectedOption == null -> BorderSubtle
+                                            isCorrect -> AccentEmerald
+                                            isPicked -> AccentRed
+                                            else -> BorderSubtle
+                                        }
+                                        Button(
                                             onClick = {
                                                 if (quizSelectedOption == null) {
                                                     quizSelectedOption = opt
@@ -638,6 +832,12 @@ private fun SpeakingFriendApp() {
                                                 }
                                             },
                                             modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = btnBg,
+                                                contentColor = TextPrimary,
+                                            ),
+                                            border = BorderStroke(1.dp, borderCol),
                                         ) {
                                             val prefix = when {
                                                 quizSelectedOption == null -> ""
@@ -649,20 +849,21 @@ private fun SpeakingFriendApp() {
                                         }
                                     }
                                     if (quizSelectedOption != null) {
-                                        HorizontalDivider()
+                                        HorizontalDivider(color = BorderSubtle)
                                         Text(
                                             "ប្រយោគពិត៖ ${q.audioEn}",
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
+                                            color = AccentCyan,
                                         )
-                                        Text("អានថា៖ ${q.pronunciationHint}", style = MaterialTheme.typography.bodySmall)
-                                        FilledTonalButton(
+                                        Text("អានថា៖ ${q.pronunciationHint}", style = MaterialTheme.typography.bodySmall, color = AccentAmber)
+                                        Button(
                                             onClick = {
                                                 quizIndex += 1
                                                 quizSelectedOption = null
                                             },
                                             modifier = Modifier.align(Alignment.End),
+                                            colors = ButtonDefaults.buttonColors(containerColor = AccentEmerald, contentColor = Color.White),
                                         ) {
                                             Text(if (quizIndex + 1 < quiz.questions.size) "សំណួរបន្ទាប់ →" else "មើលពិន្ទុសរុប")
                                         }
@@ -675,19 +876,27 @@ private fun SpeakingFriendApp() {
                     val lesson = dailyLesson
                     if (isLoadingDaily && lesson == null) {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+                            CircularProgressIndicator(color = AccentEmerald)
                         }
                     } else if (lesson != null) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(lesson.topics, key = { it.id }) { topic ->
+                                val sel = topic.id == lesson.topicId
                                 FilterChip(
-                                    selected = topic.id == lesson.topicId,
+                                    selected = sel,
                                     onClick = {
                                         activeTestWord = null
                                         lastTestResult = null
                                         loadDailyTopic(topic.id)
                                     },
-                                    label = { Text(topic.titleKm) },
+                                    label = { Text(topic.titleKm, fontWeight = FontWeight.SemiBold) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = CardDark,
+                                        labelColor = TextMuted,
+                                        selectedContainerColor = AccentBlue,
+                                        selectedLabelColor = Color.White,
+                                    ),
+                                    border = BorderStroke(1.dp, if (sel) AccentBlue else BorderSubtle),
                                 )
                             }
                         }
@@ -697,7 +906,9 @@ private fun SpeakingFriendApp() {
                         val testWord = activeTestWord
                         if (testWord != null) {
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = TestCardBg),
+                                border = BorderStroke(1.dp, AccentEmerald),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -705,17 +916,19 @@ private fun SpeakingFriendApp() {
                                         "🎤 តេស្តនិយាយ (Speaking Test)",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
+                                        color = AccentEmerald,
                                     )
-                                    Text(testWord.testPromptKm, style = MaterialTheme.typography.bodyMedium)
+                                    Text(testWord.testPromptKm, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                                     Text(
                                         "ជំនួយអាន៖ ${testWord.pronunciationHint}",
                                         style = MaterialTheme.typography.bodySmall,
+                                        color = AccentAmber,
                                     )
                                     if (partialSpeech.isNotBlank()) {
                                         Text(
-                                            "Listening: $partialSpeech",
+                                            "🎙️ Listening: $partialSpeech",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.primary,
+                                            color = AccentCyan,
                                         )
                                     }
                                     Row(
@@ -726,17 +939,36 @@ private fun SpeakingFriendApp() {
                                         OutlinedTextField(
                                             value = testDraftText,
                                             onValueChange = { testDraftText = it },
-                                            placeholder = { Text("និយាយ ឬវាយជាអង់គ្លេស...") },
+                                            placeholder = { Text("និយាយ ឬវាយជាអង់គ្លេស...", color = TextMuted) },
                                             modifier = Modifier.weight(1f),
                                             singleLine = true,
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedContainerColor = CardDark,
+                                                unfocusedContainerColor = CardDark,
+                                                focusedBorderColor = AccentEmerald,
+                                                unfocusedBorderColor = BorderSubtle,
+                                                focusedTextColor = TextPrimary,
+                                                unfocusedTextColor = TextPrimary,
+                                            ),
                                         )
-                                        IconButton(
+                                        FilledIconButton(
                                             onClick = { submitSpeakingTest(testWord, testDraftText) },
                                             enabled = testDraftText.isNotBlank() && !isSending,
+                                            colors = IconButtonDefaults.filledIconButtonColors(
+                                                containerColor = AccentEmerald,
+                                                contentColor = Color.White,
+                                            ),
                                         ) {
                                             Icon(Icons.Default.Send, contentDescription = "Check answer")
                                         }
-                                        FilledIconButton(onClick = { triggerMic() }) {
+                                        FilledIconButton(
+                                            onClick = { triggerMic() },
+                                            colors = IconButtonDefaults.filledIconButtonColors(
+                                                containerColor = if (isListening) AccentRed else AccentBlue,
+                                                contentColor = Color.White,
+                                            ),
+                                        ) {
                                             Icon(
                                                 imageVector = if (isListening) Icons.Default.Stop else Icons.Default.Mic,
                                                 contentDescription = "Speak test answer",
@@ -748,8 +980,8 @@ private fun SpeakingFriendApp() {
                                         Text(
                                             text = "${res.feedbackKm} (${res.score}%)",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (res.passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (res.passed) AccentGold else AccentRed,
                                         )
                                     }
                                 }
@@ -764,12 +996,13 @@ private fun SpeakingFriendApp() {
                             items(lesson.words, key = { it.id }) { word ->
                                 val isPassed = passedWordIds.contains(word.id)
                                 Card(
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(containerColor = CardDark),
+                                    border = BorderStroke(1.dp, if (isPassed) AccentEmerald else BorderSubtle),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(12.dp),
+                                        modifier = Modifier.padding(14.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         Row(
@@ -781,39 +1014,46 @@ private fun SpeakingFriendApp() {
                                                 text = if (isPassed) "✅ ${word.english}" else word.english,
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.Bold,
+                                                color = if (isPassed) AccentEmerald else TextPrimary,
                                                 modifier = Modifier.weight(1f),
                                             )
                                             IconButton(onClick = { voiceController.speak(word.english, "en-US", speechRate) }) {
-                                                Icon(Icons.Default.VolumeUp, contentDescription = "Listen")
+                                                Icon(Icons.Default.VolumeUp, contentDescription = "Listen", tint = AccentCyan)
                                             }
                                             IconButton(onClick = {
                                                 saveWordToBook(word.english, word.khmer, word.pronunciationHint)
                                             }) {
-                                                Icon(Icons.Default.BookmarkAdd, contentDescription = "Save word")
+                                                Icon(Icons.Default.BookmarkAdd, contentDescription = "Save word", tint = AccentGold)
                                             }
                                         }
-                                        Text(word.khmer, style = MaterialTheme.typography.bodyMedium)
+                                        Text(word.khmer, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                                         Text(
                                             "អានថា៖ ${word.pronunciationHint}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.primary,
+                                            color = AccentAmber,
                                         )
                                         Text(
                                             "Ex: ${word.exampleEn} (${word.exampleKm})",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = TextMuted,
                                         )
-                                        FilledTonalButton(
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Button(
                                             onClick = {
                                                 activeTestWord = word
                                                 testDraftText = ""
                                                 lastTestResult = null
                                                 voiceController.speak(word.english, "en-US", speechRate)
-                                            }
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = AccentEmerald,
+                                                contentColor = Color.White,
+                                            ),
                                         ) {
                                             Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("តេស្តនិយាយ")
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("តេស្តនិយាយ", fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
@@ -827,7 +1067,7 @@ private fun SpeakingFriendApp() {
                 // Tab 2: Roleplay Missions & Saved Wordbook
                 if (isLoadingHub && missions.isEmpty() && savedWords.isEmpty()) {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                        CircularProgressIndicator(color = AccentPurple)
                     }
                 } else {
                     LazyColumn(
@@ -839,32 +1079,36 @@ private fun SpeakingFriendApp() {
                                 "🎯 បេសកកម្មសន្ទនា (Roleplay Missions)",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
+                                color = Color(0xFFD8B4FE),
                             )
                         }
                         items(missions, key = { it.id }) { m ->
                             Card(
-                                shape = RoundedCornerShape(14.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MissionCardBg),
+                                border = BorderStroke(1.dp, AccentPurple.copy(alpha = 0.7f)),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(12.dp),
+                                    modifier = Modifier.padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     Text(
                                         "${m.titleKm} (${m.titleEn})",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
+                                        color = TextPrimary,
                                     )
-                                    Text("គោលដៅ៖ ${m.goalKm}", style = MaterialTheme.typography.bodySmall)
+                                    Text("គោលដៅ៖ ${m.goalKm}", style = MaterialTheme.typography.bodySmall, color = TextMuted)
                                     if (m.hintPhrases.isNotEmpty()) {
                                         Text(
                                             "ឃ្លាជំនួយ៖ ${m.hintPhrases.joinToString(" • ")}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.primary,
+                                            color = AccentCyan,
                                         )
                                     }
-                                    FilledTonalButton(
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Button(
                                         onClick = {
                                             activeMission = m
                                             pendingRepeatTarget = null
@@ -876,11 +1120,16 @@ private fun SpeakingFriendApp() {
                                             )
                                             voiceController.speak(m.starterEn, "en-US", speechRate)
                                             selectedTab = 0
-                                        }
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = AccentPurple,
+                                            contentColor = Color.White,
+                                        ),
                                     ) {
                                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("ចាប់ផ្ដើមសន្ទនា")
+                                        Text("ចាប់ផ្ដើមសន្ទនា", fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -892,21 +1141,23 @@ private fun SpeakingFriendApp() {
                                 "⭐ សៀវភៅពាក្យចាំរបស់ខ្ញុំ (${savedWords.size})",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
+                                color = AccentGold,
                             )
                         }
                         if (savedWords.isEmpty()) {
                             item {
                                 Text(
-                                    "មិនទាន់មានពាក្យរក្សាទុកទេ។ ចុចរូប Bookmark នៅលើពាក្យប្រចាំថ្ងៃ ឬការកែកំហុស ដើម្បីរក្សាទុករំលឹក!",
+                                    "មិនទាន់មានពាក្យរក្សាទុកទេ។ ចុចរូប Bookmark ពណ៌មាស នៅលើពាក្យប្រចាំថ្ងៃ ឬការកែកំហុស ដើម្បីរក្សាទុករំលឹក!",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = TextMuted,
                                 )
                             }
                         } else {
                             items(savedWords, key = { it.id }) { sw ->
                                 Card(
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = CardDark),
+                                    border = BorderStroke(1.dp, AccentGold.copy(alpha = 0.45f)),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Row(
@@ -914,20 +1165,25 @@ private fun SpeakingFriendApp() {
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(sw.english, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                sw.english,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = TextPrimary,
+                                            )
                                             if (sw.khmer.isNotBlank()) {
-                                                Text(sw.khmer, style = MaterialTheme.typography.bodySmall)
+                                                Text(sw.khmer, style = MaterialTheme.typography.bodySmall, color = TextMuted)
                                             }
                                             if (sw.pronunciationHint.isNotBlank()) {
                                                 Text(
                                                     "អានថា៖ ${sw.pronunciationHint}",
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.primary,
+                                                    color = AccentAmber,
                                                 )
                                             }
                                         }
                                         IconButton(onClick = { voiceController.speak(sw.english, "en-US", speechRate) }) {
-                                            Icon(Icons.Default.VolumeUp, contentDescription = "Listen")
+                                            Icon(Icons.Default.VolumeUp, contentDescription = "Listen", tint = AccentCyan)
                                         }
                                         IconButton(onClick = {
                                             scope.launch {
@@ -935,7 +1191,7 @@ private fun SpeakingFriendApp() {
                                                     .onSuccess { savedWords = it }
                                             }
                                         }) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Remove")
+                                            Icon(Icons.Default.Delete, contentDescription = "Remove", tint = AccentRed)
                                         }
                                     }
                                 }
@@ -955,51 +1211,49 @@ private fun MessageBubble(
     onSave: (String, String) -> Unit,
 ) {
     val alignment = if (message.fromUser) Alignment.End else Alignment.Start
-    val container = if (message.fromUser) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant
-    }
+    val container = if (message.fromUser) UserBubbleBg else AiBubbleBg
+    val borderColor = if (message.fromUser) AccentBlue else BorderSubtle
 
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = alignment) {
         Card(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = container),
-            modifier = Modifier.widthIn(max = 310.dp),
+            border = BorderStroke(1.dp, borderColor),
+            modifier = Modifier.widthIn(max = 320.dp),
         ) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(message.text, style = MaterialTheme.typography.bodyMedium)
+                Text(message.text, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
 
                 if (message.correctedSentence.isNotBlank()) {
-                    HorizontalDivider()
+                    HorizontalDivider(color = BorderSubtle)
                     Text(
-                        "Correct: ${message.correctedSentence}",
+                        "✅ Correct: ${message.correctedSentence}",
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        color = AccentEmerald,
                     )
                     if (message.explanation.isNotBlank()) {
-                        Text(message.explanation, style = MaterialTheme.typography.bodySmall)
+                        Text(message.explanation, style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                     }
                     if (message.repeatPrompt.isNotBlank()) {
-                        Text(message.repeatPrompt, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                        Text(message.repeatPrompt, style = MaterialTheme.typography.bodySmall, color = AccentAmber)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TextButton(
                             onClick = { onRepeat(message.correctedSentence, message.speakLanguage) },
                             contentPadding = PaddingValues(0.dp),
                         ) {
-                            Icon(Icons.Default.Replay, contentDescription = "Repeat", modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Replay, contentDescription = "Repeat", modifier = Modifier.size(16.dp), tint = AccentCyan)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Listen")
+                            Text("Listen", color = AccentCyan, fontWeight = FontWeight.SemiBold)
                         }
                         TextButton(
                             onClick = { onSave(message.correctedSentence, message.explanation) },
                             contentPadding = PaddingValues(0.dp),
                         ) {
-                            Icon(Icons.Default.BookmarkAdd, contentDescription = "Save", modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.BookmarkAdd, contentDescription = "Save", modifier = Modifier.size(16.dp), tint = AccentGold)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("រក្សាទុក")
+                            Text("រក្សាទុក", color = AccentGold, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
