@@ -49,7 +49,7 @@ class VoiceController(
         }
     }
 
-    fun speak(text: String, languageTag: String) {
+    fun speak(text: String, languageTag: String, speechRate: Float = 1.0f) {
         if (!ttsReady || text.isBlank()) return
         val locale = Locale.forLanguageTag(languageTag)
         val result = tts?.setLanguage(locale) ?: TextToSpeech.LANG_MISSING_DATA
@@ -57,6 +57,7 @@ class VoiceController(
             onVoiceError("Voice pack for $languageTag is not installed on this device.")
             return
         }
+        tts?.setSpeechRate(speechRate.coerceIn(0.5f, 1.5f))
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
     }
 

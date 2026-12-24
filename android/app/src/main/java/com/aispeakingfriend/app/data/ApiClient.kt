@@ -74,6 +74,23 @@ data class SpeakingTestResult(
     val profile: LearnerProfile,
 )
 
+data class RoleplayMission(
+    val id: String,
+    val titleEn: String,
+    val titleKm: String,
+    val goalKm: String,
+    val starterEn: String,
+    val starterKm: String,
+    val hintPhrases: List<String>,
+)
+
+data class SavedWordItem(
+    val id: String,
+    val english: String,
+    val khmer: String,
+    val pronunciationHint: String,
+)
+
 class ApiClient(private val baseUrl: String) {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val client = OkHttpClient.Builder()
@@ -99,13 +116,17 @@ class ApiClient(private val baseUrl: String) {
         userId: String,
         userText: String,
         learningDirection: String,
+        missionId: String? = null,
     ): Result<ChatTurnResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val payload = JSONObject()
+            val payloadObj = JSONObject()
                 .put("userId", userId)
                 .put("userText", userText)
                 .put("learningDirection", learningDirection)
-                .toString()
+            if (!missionId.isNullOrBlank()) {
+                payloadObj.put("missionId", missionId)
+            }
+            val payload = payloadObj.toString()
 
             val request = Request.Builder()
                 .url("${baseUrl.trimEnd('/')}/api/chat-turn")
@@ -258,6 +279,112 @@ class ApiClient(private val baseUrl: String) {
                     feedbackEn = res.optString("feedbackEn"),
                     profile = parseProfile(root.optJSONObject("profile")),
                 )
+            }
+        }
+    }
+
+    suspend fun fetchMissions(): Result<List<RoleplayMission>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/missions")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                val arr = JSONObject(raw).getJSONArray("missions")
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val m = arr.getJSONObject(i)
+                        val hintsArr = m.optJSONArray("hintPhrases")
+                        val hints = buildList {
+                            if (hintsArr != null) {
+                                for (j in 0 until hintsArr.length()) add(hintsArr.optString(j))
+                            }
+                        }
+                        add(
+                            RoleplayMission(
+                                id = m.optString("id"),
+                                titleEn = m.optString("titleEn"),
+                                titleKm = m.optString("titleKm"),
+                                goalKm = m.optString("goalKm"),
+                                starterEn = m.optString("starterEn"),
+                                starterKm = m.optString("starterKm"),
+                                hintPhrases = hints,
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun parseSavedWords(raw: String): List<SavedWordItem> {
+        val arr = JSONObject(raw).optJSONArray("words") ?: return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val w = arr.getJSONObject(i)
+                add(
+                    SavedWordItem(
+                        id = w.optString("id"),
+                        english = w.optString("english"),
+                        khmer = w.optString("khmer"),
+                        pronunciationHint = w.optString("pronunciationHint"),
+                    )
+                )
+            }
+        }
+    }
+
+    suspend fun fetchSavedWords(userId: String): Result<List<SavedWordItem>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/saved-words?userId=$userId")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                parseSavedWords(raw)
+            }
+        }
+    }
+
+    suspend fun saveWord(
+        userId: String,
+        english: String,
+        khmer: String,
+        pronunciationHint: String = "",
+    ): Result<List<SavedWordItem>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject()
+                .put("userId", userId)
+                .put("english", english)
+                .put("khmer", khmer)
+                .put("pronunciationHint", pronunciationHint)
+                .toString()
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/saved-words")
+                .post(payload.toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                parseSavedWords(raw)
+            }
+        }
+    }
+
+    suspend fun deleteSavedWord(userId: String, wordId: String): Result<List<SavedWordItem>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/saved-words?userId=$userId&id=$wordId")
+                .delete()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("Server error (${response.code})")
+                parseSavedWords(raw)
             }
         }
     }

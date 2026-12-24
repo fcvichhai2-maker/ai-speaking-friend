@@ -209,6 +209,55 @@ export const DAILY_TOPICS = [
   },
 ];
 
+export const ROLEPLAY_MISSIONS = [
+  {
+    id: "coffee_shop",
+    titleEn: "Order at a Coffee Shop",
+    titleKm: "កុម្ម៉ង់កាហ្វេនៅហាង",
+    roleEn: "a friendly barista at a coffee shop in Phnom Penh",
+    goalKm: "កុម្ម៉ង់ភេសជ្ជៈ ១ កែវ និងសួរតម្លៃជាអង់គ្លេស",
+    starterEn: "Welcome! What would you like to drink today?",
+    starterKm: "សូមស្វាគមន៍! តើថ្ងៃនេះបងចង់ពិសាភេសជ្ជៈអ្វីដែរ?",
+    hintPhrases: ["I would like an iced coffee, please.", "How much is it?"],
+  },
+  {
+    id: "market_shopping",
+    titleEn: "Buy a Shirt at the Market",
+    titleKm: "ទិញអាវនៅផ្សារ",
+    roleEn: "a friendly clothing shop owner at a local market",
+    goalKm: "សួរតម្លៃ សុំបញ្ចុះតម្លៃ និងសម្រេចចិត្តទិញ",
+    starterEn: "Hello! Feel free to look around. Are you looking for a shirt?",
+    starterKm: "សួស្តី! អញ្ជើញមើលតាមសប្បាយ។ តើបងកំពុងរកទិញអាវមែនទេ?",
+    hintPhrases: ["How much is this shirt?", "Can you give me a discount?"],
+  },
+  {
+    id: "meet_friend",
+    titleEn: "Meet a New Foreign Friend",
+    titleKm: "ណែនាំខ្លួនជាមួយមិត្តបរទេស",
+    roleEn: "a friendly traveler visiting Cambodia for the first time",
+    goalKm: "ណែនាំឈ្មោះ ប្រាប់ថាអ្នកមកពីណា និងសួរសុខទុក្ខគាត់វិញ",
+    starterEn: "Hi there! I'm Alex. Nice to meet you! What's your name?",
+    starterKm: "សួស្តី! ខ្ញុំឈ្មោះ Alex។ រីករាយដែលបានស្គាល់! តើអ្នកឈ្មោះអ្វី?",
+    hintPhrases: ["Nice to meet you. My name is...", "Where are you from?"],
+  },
+  {
+    id: "restaurant_order",
+    titleEn: "Order Food at a Restaurant",
+    titleKm: "កុម្ម៉ង់ម្ហូបនៅភោជនីយដ្ឋាន",
+    roleEn: "a polite waiter at a cozy restaurant",
+    goalKm: "សុំមើលម៉ឺនុយ កុម្ម៉ង់ម្ហូប ១ មុខ និងសុំគិតលុយ",
+    starterEn: "Good evening! Welcome to our restaurant. Would you like to see the menu?",
+    starterKm: "សួស្តីពេលល្ងាច! សូមស្វាគមន៍មកកាន់ភោជនីយដ្ឋានយើង។ តើបងចង់មើលម៉ឺនុយទេ?",
+    hintPhrases: ["Can I have the menu, please?", "Can I get the bill, please?"],
+  },
+];
+
+export function getMissionById(missionId = "") {
+  const cleanId = String(missionId || "").trim().toLowerCase();
+  if (!cleanId) return null;
+  return ROLEPLAY_MISSIONS.find((m) => m.id === cleanId) || null;
+}
+
 export function getDailyLesson(topicId = "") {
   const cleanId = String(topicId || "").trim().toLowerCase();
   let selected = DAILY_TOPICS.find((t) => t.id === cleanId);

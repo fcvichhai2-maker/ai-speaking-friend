@@ -175,3 +175,38 @@ test("GET /api/daily-words and POST /api/speaking-test work end-to-end", async (
     await srv.close();
   }
 });
+
+test("GET /api/missions and /api/saved-words CRUD work end-to-end", async () => {
+  const srv = await startTestServer();
+  try {
+    const mRes = await fetch(`${srv.baseUrl}/api/missions`);
+    assert.equal(mRes.status, 200);
+    const mData = await mRes.json();
+    assert.ok(Array.isArray(mData.missions) && mData.missions.length >= 4);
+
+    const addRes = await fetch(`${srv.baseUrl}/api/saved-words`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId: "student-save",
+        english: "How much is this?",
+        khmer: "តើអានេះថ្លៃប៉ុន្មាន?",
+        pronunciationHint: "ហាវ ម៉ាច់ អ៊ីស ឌីស?",
+      }),
+    });
+    assert.equal(addRes.status, 200);
+    const addData = await addRes.json();
+    assert.equal(addData.words.length, 1);
+    const savedId = addData.words[0].id;
+
+    const delRes = await fetch(
+      `${srv.baseUrl}/api/saved-words?userId=student-save&id=${encodeURIComponent(savedId)}`,
+      { method: "DELETE" }
+    );
+    assert.equal(delRes.status, 200);
+    const delData = await delRes.json();
+    assert.equal(delData.words.length, 0);
+  } finally {
+    await srv.close();
+  }
+});

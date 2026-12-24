@@ -18,7 +18,7 @@ function normalizeTutorResponse(parsed, learningDirection) {
   };
 }
 
-function buildSystemPrompt(profile, learningDirection) {
+function buildSystemPrompt(profile, learningDirection, mission = null) {
   const isKmToEn = learningDirection !== "en_to_km";
   const directionLabel = isKmToEn
     ? "Khmer speaker learning natural English (needs clear, natural Cambodian Khmer translations & explanations)"
@@ -61,6 +61,9 @@ function buildSystemPrompt(profile, learningDirection) {
     "You are 'AI Speaking Friend', a warm, patient, human-like Cambodian-English bilingual speaking teacher.",
     `Student profile: ${directionLabel}. Current level: ${profile.level}. Total turns: ${turns}.`,
     `Recommended teaching stage: ${currentStage}`,
+    mission
+      ? `ACTIVE ROLEPLAY MISSION: "${mission.titleEn}" (${mission.titleKm}). Act naturally in character as ${mission.roleEn}. Student's goal: ${mission.goalKm}. Keep responses realistic for this scene, gently help if they get stuck, and congratulate them warmly when they achieve the goal!`
+      : "",
     topMistakes ? `Repeated mistake patterns to gently reinforce: ${topMistakes}.` : "",
     "Rules:",
     "1. KHMER & MIXED-SPEECH UNDERSTANDING: Deeply understand natural Cambodian Khmer (including casual Khmer, spoken shortcuts, slang, Khmer written in Latin script, voice-recognition typos, and Khmer-English code-switching). Always respond to the student's real meaning and intent.",
@@ -257,6 +260,7 @@ export async function generateTutorTurn({
   learningDirection,
   profile,
   history = [],
+  mission = null,
   fetchImpl = fetch,
 }) {
   const geminiKeys = Array.from(
@@ -280,7 +284,7 @@ export async function generateTutorTurn({
     throw err;
   }
 
-  const systemPrompt = buildSystemPrompt(profile, learningDirection);
+  const systemPrompt = buildSystemPrompt(profile, learningDirection, mission);
   const recentHistory = history
     .slice(-16)
     .map((m) => `${m.role === "user" ? "STUDENT" : "TEACHER"}: ${m.text}`)

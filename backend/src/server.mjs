@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MemoryStore } from "./memoryStore.mjs";
 import { evaluateRepeatAttempt, generateTutorTurn } from "./aiTutor.mjs";
-import { evaluateSpeakingTest, getDailyLesson } from "./dailyLessons.mjs";
+import { evaluateSpeakingTest, getDailyLesson, getMissionById, ROLEPLAY_MISSIONS } from "./dailyLessons.mjs";
 
 function loadEnvFile(envPath = resolve(process.cwd(), ".env")) {
   try {
@@ -118,6 +118,38 @@ export function createAppServer({
         return sendJson(res, 200, getDailyLesson(topicId));
       }
 
+      if (method === "GET" && url.pathname === "/api/missions") {
+        return sendJson(res, 200, { missions: ROLEPLAY_MISSIONS });
+      }
+
+      if (method === "GET" && url.pathname === "/api/saved-words") {
+        const userId = (url.searchParams.get("userId") || "default").trim().slice(0, 64);
+        const words = await store.getSavedWords(userId);
+        return sendJson(res, 200, { words });
+      }
+
+      if (method === "POST" && url.pathname === "/api/saved-words") {
+        const body = await readJsonBody(req);
+        const userId = String(body.userId || "default").trim().slice(0, 64);
+        const english = String(body.english || "").trim();
+        if (!english) {
+          return sendJson(res, 400, { error: "english is required." });
+        }
+        const words = await store.addSavedWord(userId, {
+          english,
+          khmer: body.khmer,
+          pronunciationHint: body.pronunciationHint,
+        });
+        return sendJson(res, 200, { words });
+      }
+
+      if (method === "DELETE" && url.pathname === "/api/saved-words") {
+        const userId = (url.searchParams.get("userId") || "default").trim().slice(0, 64);
+        const wordId = (url.searchParams.get("id") || "").trim();
+        const words = await store.removeSavedWord(userId, wordId);
+        return sendJson(res, 200, { words });
+      }
+
       if (method === "POST" && url.pathname === "/api/speaking-test") {
         const body = await readJsonBody(req);
         const userId = String(body.userId || "default").trim().slice(0, 64);
@@ -160,6 +192,7 @@ export function createAppServer({
 
         const profile = await store.getOrCreateProfile(userId, learningDirection);
         const history = await store.getConversation(userId, 16);
+        const mission = getMissionById(body.missionId);
 
         const tutor = await generateTutorTurn({
           apiKey,
@@ -170,6 +203,7 @@ export function createAppServer({
           learningDirection,
           profile,
           history,
+          mission,
           fetchImpl,
         });
 

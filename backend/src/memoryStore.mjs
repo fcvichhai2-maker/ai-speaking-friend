@@ -29,6 +29,7 @@ function createDefaultProfile(userId, learningDirection = "km_to_en") {
     correctionsCount: 0,
     repeatSuccessCount: 0,
     knownVocabulary: [],
+    savedWords: [], // [{ id, english, khmer, pronunciationHint, savedAt }]
     repeatedMistakes: {}, // pattern -> count
     practicedSentences: [],
     scores: {
@@ -187,5 +188,43 @@ export class MemoryStore {
     profile.updatedAt = new Date().toISOString();
     await this.save();
     return profile;
+  }
+
+  async getSavedWords(userId) {
+    const profile = await this.getOrCreateProfile(userId);
+    if (!Array.isArray(profile.savedWords)) profile.savedWords = [];
+    return profile.savedWords;
+  }
+
+  async addSavedWord(userId, { english, khmer = "", pronunciationHint = "" }) {
+    const profile = await this.getOrCreateProfile(userId);
+    if (!Array.isArray(profile.savedWords)) profile.savedWords = [];
+    const cleanEn = String(english || "").trim().slice(0, 200);
+    if (!cleanEn) return profile.savedWords;
+    const exists = profile.savedWords.some((w) => w.english.toLowerCase() === cleanEn.toLowerCase());
+    if (!exists) {
+      profile.savedWords.unshift({
+        id: `w_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        english: cleanEn,
+        khmer: String(khmer || "").trim().slice(0, 240),
+        pronunciationHint: String(pronunciationHint || "").trim().slice(0, 200),
+        savedAt: new Date().toISOString(),
+      });
+      if (profile.savedWords.length > 100) {
+        profile.savedWords = profile.savedWords.slice(0, 100);
+      }
+      profile.updatedAt = new Date().toISOString();
+      await this.save();
+    }
+    return profile.savedWords;
+  }
+
+  async removeSavedWord(userId, wordId) {
+    const profile = await this.getOrCreateProfile(userId);
+    if (!Array.isArray(profile.savedWords)) profile.savedWords = [];
+    profile.savedWords = profile.savedWords.filter((w) => w.id !== wordId);
+    profile.updatedAt = new Date().toISOString();
+    await this.save();
+    return profile.savedWords;
   }
 }
