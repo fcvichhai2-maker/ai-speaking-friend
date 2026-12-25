@@ -68,6 +68,7 @@ import com.aispeakingfriend.app.data.UploadedDocSummary
 import com.aispeakingfriend.app.data.Vocab100LessonSummary
 import com.aispeakingfriend.app.data.Vocab100Word
 import com.aispeakingfriend.app.ui.CefrGrammarTabContent
+import com.aispeakingfriend.app.updater.AppUpdater
 import com.aispeakingfriend.app.voice.VoiceController
 import kotlinx.coroutines.launch
 
@@ -181,6 +182,9 @@ private fun SpeakingFriendApp() {
     var statusBanner by remember { mutableStateOf<String?>(null) }
     var availableUpdate by remember { mutableStateOf<AppVersionInfo?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var updateDownloadProgress by remember { mutableStateOf(0) }
+    var downloadedUpdateFile by remember { mutableStateOf<java.io.File?>(null) }
     val clipboardManager = LocalClipboardManager.current
 
     fun reportError(code: String, detail: String?) {
@@ -698,7 +702,35 @@ private fun SpeakingFriendApp() {
                         color = AccentAmber,
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = {
+                            scope.launch {
+                                statusBanner = "🔄 កំពុងពិនិត្យ Version ថ្មី..."
+                                apiClient.fetchAppVersion()
+                                    .onSuccess { info ->
+                                        if (info.latestVersionCode > BuildConfig.VERSION_CODE) {
+                                            availableUpdate = info
+                                            showUpdateDialog = true
+                                            statusBanner = null
+                                        } else {
+                                            statusBanner = "✅ បងកំពុងប្រើ Version ថ្មីបំផុត (v${BuildConfig.VERSION_NAME}) ហើយ!"
+                                        }
+                                    }
+                                    .onFailure {
+                                        reportError("ERR-8001", "មិនអាចឆែកអាប់ដេតបានទេ")
+                                    }
+                            }
+                        },
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Replay,
+                            contentDescription = "Check updates",
+                            tint = AccentEmerald,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                     FilterChip(
                         selected = slowSpeech,
                         onClick = { slowSpeech = !slowSpeech },
@@ -766,7 +798,7 @@ private fun SpeakingFriendApp() {
         if (showUpdateDialog && availableUpdate != null) {
             val upd = availableUpdate!!
             AlertDialog(
-                onDismissRequest = { if (!upd.forceUpdate) showUpdateDialog = false },
+                onDismissRequest = { if (!upd.forceUpdate && !isDownloadingUpdate) showUpdateDialog = false },
                 containerColor = CardDark,
                 title = {
                     Text(
@@ -788,26 +820,79 @@ private fun SpeakingFriendApp() {
                             color = TextPrimary,
                             style = MaterialTheme.typography.bodySmall,
                         )
+                        if (isDownloadingUpdate) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            LinearProgressIndicator(
+                                progress = { updateDownloadProgress / 100f },
+                                modifier = Modifier.fillMaxWidth().height(8.dp),
+                                color = AccentEmerald,
+                                trackColor = CardElevated,
+                            )
+                            Text(
+                                "⬇️ កំពុងដោនឡូតក្នុង App... $updateDownloadProgress%",
+                                color = AccentCyan,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        } else if (downloadedUpdateFile != null) {
+                            Text(
+                                "✅ ដោនឡូតចប់ 100%! ចុច 'ដំឡើងឥឡូវនេះ' ដើម្បីអាប់ដេត!",
+                                color = AccentEmerald,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 },
                 confirmButton = {
                     Button(
+                        enabled = !isDownloadingUpdate,
                         onClick = {
-                            runCatching {
+                            val readyFile = downloadedUpdateFile
+                            if (readyFile != null && readyFile.exists()) {
+                                val started = AppUpdater.installApk(context, readyFile)
+                                if (!started) {
+                                    statusBanner = "សូមបើក 'Allow from this source' ១ ដង រួចចុច 'ដំឡើងឥឡូវនេះ' ម្ដងទៀត!"
+                                } else {
+                                    showUpdateDialog = false
+                                }
+                            } else {
                                 val target = upd.downloadUrl.ifBlank { upd.releasePageUrl }
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
-                            }.onFailure {
-                                reportError("ERR-8001", "មិនអាចបើក Link អាប់ដេតបានទេ")
+                                isDownloadingUpdate = true
+                                updateDownloadProgress = 0
+                                scope.launch {
+                                    AppUpdater.downloadApk(context, target) { pct ->
+                                        updateDownloadProgress = pct
+                                    }.onSuccess { apkFile ->
+                                        isDownloadingUpdate = false
+                                        downloadedUpdateFile = apkFile
+                                        val started = AppUpdater.installApk(context, apkFile)
+                                        if (!started) {
+                                            statusBanner = "សូមបើក 'Allow from this source' ១ ដង រួចចុច 'ដំឡើងឥឡូវនេះ'!"
+                                        } else {
+                                            showUpdateDialog = false
+                                        }
+                                    }.onFailure { err ->
+                                        isDownloadingUpdate = false
+                                        reportError("ERR-8002", err.message ?: "ដោនឡូតអាប់ដេតមិនបានសម្រេច")
+                                    }
+                                }
                             }
-                            showUpdateDialog = false
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = AccentEmerald, contentColor = Color.Black),
                     ) {
-                        Text("⬇️ អាប់ដេតឥឡូវនេះ", fontWeight = FontWeight.Bold)
+                        Text(
+                            when {
+                                isDownloadingUpdate -> "កំពុងដោនឡូត $updateDownloadProgress%"
+                                downloadedUpdateFile != null -> "⚡ ដំឡើងឥឡូវនេះ"
+                                else -> "⬇️ អាប់ដេតឥឡូវនេះ"
+                            },
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 },
                 dismissButton = {
-                    if (!upd.forceUpdate) {
+                    if (!upd.forceUpdate && !isDownloadingUpdate) {
                         TextButton(onClick = { showUpdateDialog = false }) {
                             Text("ពេលក្រោយ", color = TextMuted)
                         }

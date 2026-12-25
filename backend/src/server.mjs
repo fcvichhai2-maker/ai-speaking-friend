@@ -39,8 +39,8 @@ import {
 import { createTraceId, ERROR_CODES, mapErrorToCode } from "./errorCodes.mjs";
 
 const APP_RELEASE_INFO = {
-  latestVersionCode: 9,
-  latestVersionName: "2.3.0",
+  latestVersionCode: 10,
+  latestVersionName: "2.4.0",
   minSupportedVersionCode: 1,
   forceUpdate: false,
   downloadUrl:
@@ -48,7 +48,7 @@ const APP_RELEASE_INFO = {
     "https://github.com/fcvichhai2-maker/ai-speaking-friend/releases/download/latest/ai-speaking-friend-latest.apk",
   releasePageUrl: "https://github.com/fcvichhai2-maker/ai-speaking-friend/releases/latest",
   releaseNotesKm:
-    "v2.3.0 (Busuu CEFR Standard!): តេស្តវាស់កម្រិត CEFR (A1-B2), មេរៀនវេយ្យាករណ៍តាមកម្រិត + តេស្តភ្លាមៗ, របារគោលដៅប្រចាំថ្ងៃ, Smart Mistake Review, និងមុខងារទាំងអស់ពី v2.2.0!",
+    "v2.4.0 (1-Tap In-App Auto-Update!): ចុចអាប់ដេតផ្ទាល់ក្នុង App មានរបារ % (0-100%) ហើយលោត Install ស្វ័យប្រវត្តិ — លែងបាច់ដោនឡូតដៃទៀតហើយ! បូកបន្ថែម Busuu CEFR, 12 សៀវភៅ, 300 ពាក្យ + SRS!",
 };
 
 function loadEnvFile(envPath = resolve(process.cwd(), ".env")) {
