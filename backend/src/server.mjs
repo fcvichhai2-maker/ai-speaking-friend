@@ -11,6 +11,11 @@ import {
   getMissionById,
   ROLEPLAY_MISSIONS,
 } from "./dailyLessons.mjs";
+import {
+  evaluatePlacementTest,
+  getGrammarLessons,
+  PLACEMENT_QUESTIONS,
+} from "./cefrCurriculum.mjs";
 import { getLessonBookById, listLessonBooks } from "./lessonBooks.mjs";
 import {
   getAllVocab100Words,
@@ -34,8 +39,8 @@ import {
 import { createTraceId, ERROR_CODES, mapErrorToCode } from "./errorCodes.mjs";
 
 const APP_RELEASE_INFO = {
-  latestVersionCode: 8,
-  latestVersionName: "2.2.0",
+  latestVersionCode: 9,
+  latestVersionName: "2.3.0",
   minSupportedVersionCode: 1,
   forceUpdate: false,
   downloadUrl:
@@ -43,7 +48,7 @@ const APP_RELEASE_INFO = {
     "https://github.com/fcvichhai2-maker/ai-speaking-friend/releases/download/latest/ai-speaking-friend-latest.apk",
   releasePageUrl: "https://github.com/fcvichhai2-maker/ai-speaking-friend/releases/latest",
   releaseNotesKm:
-    "v2.2.0: ប្រព័ន្ធសុវត្ថិភាពខ្ពស់ (R8 Obfuscation + Rate Limit), កូដបញ្ជាក់បញ្ហា [ERR-xxxx], Auto-Update, អាប់ឡូត File (Word/Note), 12 សៀវភៅ (25,435 ឃ្លា), 300 ពាក្យ + SRS, និងបកប្រែពាណិជ្ជកម្ម KH-EN-ចិន!",
+    "v2.3.0 (Busuu CEFR Standard!): តេស្តវាស់កម្រិត CEFR (A1-B2), មេរៀនវេយ្យាករណ៍តាមកម្រិត + តេស្តភ្លាមៗ, របារគោលដៅប្រចាំថ្ងៃ, Smart Mistake Review, និងមុខងារទាំងអស់ពី v2.2.0!",
 };
 
 function loadEnvFile(envPath = resolve(process.cwd(), ".env")) {
@@ -223,6 +228,34 @@ export function createAppServer({
       if (method === "GET" && url.pathname === "/api/listening-quiz") {
         const topicId = (url.searchParams.get("topic") || "").trim().slice(0, 40);
         return sendJson(res, 200, getListeningQuiz(topicId));
+      }
+
+      if (method === "GET" && url.pathname === "/api/grammar") {
+        const level = (url.searchParams.get("level") || "A1").trim().slice(0, 10);
+        return sendJson(res, 200, getGrammarLessons(level));
+      }
+
+      if (method === "POST" && url.pathname === "/api/grammar-complete") {
+        const body = await readJsonBody(req);
+        const userId = String(body.userId || "default").trim().slice(0, 64);
+        const lessonId = String(body.lessonId || "").trim();
+        if (!lessonId) {
+          return sendJson(res, 400, { error: "lessonId is required." });
+        }
+        const profile = await store.recordGrammarCompletion(userId, lessonId);
+        return sendJson(res, 200, { profile });
+      }
+
+      if (method === "GET" && url.pathname === "/api/placement-test") {
+        return sendJson(res, 200, { questions: PLACEMENT_QUESTIONS });
+      }
+
+      if (method === "POST" && url.pathname === "/api/placement-test") {
+        const body = await readJsonBody(req);
+        const userId = String(body.userId || "default").trim().slice(0, 64);
+        const evaluation = evaluatePlacementTest(body.answers);
+        const profile = await store.setCefrLevel(userId, evaluation.cefrLevel);
+        return sendJson(res, 200, { evaluation, profile });
       }
 
       if (method === "GET" && url.pathname === "/api/docs") {

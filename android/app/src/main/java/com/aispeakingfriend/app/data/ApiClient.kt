@@ -23,16 +23,66 @@ data class TutorResponse(
 
 data class LearnerProfile(
     val level: String = "Absolute Beginner",
+    val cefrLevel: String = "A1",
     val totalTurns: Int = 0,
     val streakDays: Int = 0,
     val xp: Int = 0,
     val todayTurns: Int = 0,
     val dailyGoalTurns: Int = 10,
     val completedBooksCount: Int = 0,
+    val completedGrammarIds: Set<String> = emptySet(),
+    val topMistakes: List<Pair<String, Int>> = emptyList(),
     val correctionsCount: Int = 0,
     val repeatSuccessCount: Int = 0,
     val grammarScore: Int = 0,
     val vocabularyScore: Int = 0,
+)
+
+data class CefrGrammarExample(
+    val en: String,
+    val km: String,
+)
+
+data class CefrGrammarLesson(
+    val id: String,
+    val cefrLevel: String,
+    val titleEn: String,
+    val titleKm: String,
+    val formula: String,
+    val explanationKm: String,
+    val examples: List<CefrGrammarExample>,
+    val quizQuestionEn: String,
+    val quizHintKm: String,
+    val quizOptions: List<String>,
+    val correctOption: String,
+    val speakingChallengeEn: String,
+)
+
+data class CefrGrammarResult(
+    val levels: List<String>,
+    val currentLevel: String,
+    val lessons: List<CefrGrammarLesson>,
+)
+
+data class PlacementQuestion(
+    val id: String,
+    val level: String,
+    val promptEn: String,
+    val hintKm: String,
+    val options: List<String>,
+)
+
+data class PlacementEvaluation(
+    val score: Int,
+    val total: Int,
+    val cefrLevel: String,
+    val cefrTitleKm: String,
+    val feedbackKm: String,
+)
+
+data class PlacementSubmitResult(
+    val evaluation: PlacementEvaluation,
+    val profile: LearnerProfile,
 )
 
 data class LessonBookSummary(
@@ -315,14 +365,36 @@ class ApiClient(private val baseUrl: String) {
         if (obj == null) return LearnerProfile()
         val scores = obj.optJSONObject("scores")
         val completedArr = obj.optJSONArray("completedLessonIds")
+        val grammarArr = obj.optJSONArray("completedGrammarIds")
+        val grammarIds = buildSet {
+            if (grammarArr != null) {
+                for (i in 0 until grammarArr.length()) {
+                    val v = grammarArr.optString(i)
+                    if (v.isNotBlank()) add(v)
+                }
+            }
+        }
+        val mistakesObj = obj.optJSONObject("repeatedMistakes")
+        val mistakes = buildList {
+            if (mistakesObj != null) {
+                val keys = mistakesObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    add(k to mistakesObj.optInt(k, 0))
+                }
+            }
+        }.sortedByDescending { it.second }.take(5)
         return LearnerProfile(
             level = obj.optString("level", "Absolute Beginner"),
+            cefrLevel = obj.optString("cefrLevel", "A1").ifBlank { "A1" },
             totalTurns = obj.optInt("totalTurns", 0),
             streakDays = obj.optInt("streakDays", 0),
             xp = obj.optInt("xp", 0),
             todayTurns = obj.optInt("todayTurns", 0),
             dailyGoalTurns = obj.optInt("dailyGoalTurns", 10),
             completedBooksCount = completedArr?.length() ?: 0,
+            completedGrammarIds = grammarIds,
+            topMistakes = mistakes,
             correctionsCount = obj.optInt("correctionsCount", 0),
             repeatSuccessCount = obj.optInt("repeatSuccessCount", 0),
             grammarScore = scores?.optInt("grammar", 0) ?: 0,
@@ -1295,6 +1367,149 @@ class ApiClient(private val baseUrl: String) {
                     releasePageUrl = root.optString("releasePageUrl"),
                     releaseNotesKm = root.optString("releaseNotesKm"),
                     forceUpdate = root.optBoolean("forceUpdate", false),
+                )
+            }
+        }
+    }
+
+    suspend fun fetchCefrGrammar(level: String = "A1"): Result<CefrGrammarResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/grammar?level=${level.uppercase()}")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("[ERR-9001] Server error (${response.code})")
+                val root = JSONObject(raw)
+                val levelsArr = root.optJSONArray("levels")
+                val levels = buildList {
+                    if (levelsArr != null) {
+                        for (i in 0 until levelsArr.length()) add(levelsArr.optString(i))
+                    }
+                }.ifEmpty { listOf("A1", "A2", "B1", "B2") }
+                val lessonsArr = root.getJSONArray("lessons")
+                val lessons = buildList {
+                    for (i in 0 until lessonsArr.length()) {
+                        val l = lessonsArr.getJSONObject(i)
+                        val exArr = l.optJSONArray("examples")
+                        val examples = buildList {
+                            if (exArr != null) {
+                                for (j in 0 until exArr.length()) {
+                                    val ex = exArr.getJSONObject(j)
+                                    add(CefrGrammarExample(ex.optString("en"), ex.optString("km")))
+                                }
+                            }
+                        }
+                        val optArr = l.optJSONArray("quizOptions")
+                        val options = buildList {
+                            if (optArr != null) {
+                                for (j in 0 until optArr.length()) add(optArr.optString(j))
+                            }
+                        }
+                        add(
+                            CefrGrammarLesson(
+                                id = l.optString("id"),
+                                cefrLevel = l.optString("cefrLevel", "A1"),
+                                titleEn = l.optString("titleEn"),
+                                titleKm = l.optString("titleKm"),
+                                formula = l.optString("formula"),
+                                explanationKm = l.optString("explanationKm"),
+                                examples = examples,
+                                quizQuestionEn = l.optString("quizQuestionEn"),
+                                quizHintKm = l.optString("quizHintKm"),
+                                quizOptions = options,
+                                correctOption = l.optString("correctOption"),
+                                speakingChallengeEn = l.optString("speakingChallengeEn"),
+                            )
+                        )
+                    }
+                }
+                CefrGrammarResult(
+                    levels = levels,
+                    currentLevel = root.optString("currentLevel", level.uppercase()),
+                    lessons = lessons,
+                )
+            }
+        }
+    }
+
+    suspend fun completeGrammarLesson(userId: String, lessonId: String): Result<LearnerProfile> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject()
+                .put("userId", userId)
+                .put("lessonId", lessonId)
+                .toString()
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/grammar-complete")
+                .post(payload.toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("[ERR-9002] Server error (${response.code})")
+                parseProfile(JSONObject(raw).optJSONObject("profile"))
+            }
+        }
+    }
+
+    suspend fun fetchPlacementTest(): Result<List<PlacementQuestion>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/placement-test")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("[ERR-9003] Server error (${response.code})")
+                val arr = JSONObject(raw).getJSONArray("questions")
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val q = arr.getJSONObject(i)
+                        val optArr = q.getJSONArray("options")
+                        val options = buildList {
+                            for (j in 0 until optArr.length()) add(optArr.optString(j))
+                        }
+                        add(
+                            PlacementQuestion(
+                                id = q.optString("id"),
+                                level = q.optString("level"),
+                                promptEn = q.optString("promptEn"),
+                                hintKm = q.optString("hintKm"),
+                                options = options,
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun submitPlacementTest(userId: String, answers: List<Int>): Result<PlacementSubmitResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val ansArr = org.json.JSONArray()
+            answers.forEach { ansArr.put(it) }
+            val payload = JSONObject()
+                .put("userId", userId)
+                .put("answers", ansArr)
+                .toString()
+            val request = Request.Builder()
+                .url("${baseUrl.trimEnd('/')}/api/placement-test")
+                .post(payload.toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw IOException("[ERR-9004] Server error (${response.code})")
+                val root = JSONObject(raw)
+                val ev = root.getJSONObject("evaluation")
+                PlacementSubmitResult(
+                    evaluation = PlacementEvaluation(
+                        score = ev.optInt("score", 0),
+                        total = ev.optInt("total", 5),
+                        cefrLevel = ev.optString("cefrLevel", "A1"),
+                        cefrTitleKm = ev.optString("cefrTitleKm"),
+                        feedbackKm = ev.optString("feedbackKm"),
+                    ),
+                    profile = parseProfile(root.optJSONObject("profile")),
                 )
             }
         }

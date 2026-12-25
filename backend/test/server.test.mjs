@@ -213,6 +213,37 @@ test("GET /api/missions and /api/saved-words CRUD work end-to-end", async () => 
     assert.equal(quizData.topicId, "food");
     assert.equal(quizData.questions.length, 5);
     assert.equal(quizData.questions[0].optionsKm.length, 3);
+
+    const gramRes = await fetch(`${srv.baseUrl}/api/grammar?level=A1`);
+    assert.equal(gramRes.status, 200);
+    const gramData = await gramRes.json();
+    assert.equal(gramData.currentLevel, "A1");
+    assert.ok(gramData.lessons.length >= 3);
+
+    const ptGet = await fetch(`${srv.baseUrl}/api/placement-test`);
+    assert.equal(ptGet.status, 200);
+    const ptQ = await ptGet.json();
+    assert.equal(ptQ.questions.length, 5);
+
+    const ptPost = await fetch(`${srv.baseUrl}/api/placement-test`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: "student-cefr", answers: [1, 1, 1, 0, 2] }),
+    });
+    assert.equal(ptPost.status, 200);
+    const ptResult = await ptPost.json();
+    assert.equal(ptResult.evaluation.cefrLevel, "B2");
+    assert.equal(ptResult.profile.cefrLevel, "B2");
+
+    const doneRes = await fetch(`${srv.baseUrl}/api/grammar-complete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: "student-cefr", lessonId: "a1_be" }),
+    });
+    assert.equal(doneRes.status, 200);
+    const doneData = await doneRes.json();
+    assert.ok(doneData.profile.completedGrammarIds.includes("a1_be"));
+    assert.ok(doneData.profile.todayTurns >= 1);
   } finally {
     await srv.close();
   }

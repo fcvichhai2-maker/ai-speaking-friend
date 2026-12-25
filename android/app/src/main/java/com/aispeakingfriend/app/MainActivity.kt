@@ -48,6 +48,7 @@ import com.aispeakingfriend.app.data.BookPhraseItem
 import com.aispeakingfriend.app.data.BookPhrasesPageResult
 import com.aispeakingfriend.app.data.BusinessQuickTemplate
 import com.aispeakingfriend.app.data.BusinessTranslationResult
+import com.aispeakingfriend.app.data.CefrGrammarResult
 import com.aispeakingfriend.app.data.DailyLessonResult
 import com.aispeakingfriend.app.data.DailyWordItem
 import com.aispeakingfriend.app.data.DialogueLine
@@ -56,6 +57,8 @@ import com.aispeakingfriend.app.data.LearnerProfile
 import com.aispeakingfriend.app.data.LessonBookDetail
 import com.aispeakingfriend.app.data.LessonBookSummary
 import com.aispeakingfriend.app.data.ListeningQuizResult
+import com.aispeakingfriend.app.data.PlacementEvaluation
+import com.aispeakingfriend.app.data.PlacementQuestion
 import com.aispeakingfriend.app.data.ReviewQueueResult
 import com.aispeakingfriend.app.data.RoleplayMission
 import com.aispeakingfriend.app.data.SavedWordItem
@@ -64,6 +67,7 @@ import com.aispeakingfriend.app.data.UploadedDocDetail
 import com.aispeakingfriend.app.data.UploadedDocSummary
 import com.aispeakingfriend.app.data.Vocab100LessonSummary
 import com.aispeakingfriend.app.data.Vocab100Word
+import com.aispeakingfriend.app.ui.CefrGrammarTabContent
 import com.aispeakingfriend.app.voice.VoiceController
 import kotlinx.coroutines.launch
 
@@ -241,6 +245,12 @@ private fun SpeakingFriendApp() {
     var isUploadingDoc by remember { mutableStateOf(false) }
     var activeDocSentenceIndex by remember { mutableStateOf<Int?>(null) }
     var docCheckResults by remember { mutableStateOf<Map<Int, DocSentenceCheckResult>>(emptyMap()) }
+
+    // Busuu CEFR Grammar & Placement Test state
+    var cefrGrammarResult by remember { mutableStateOf<CefrGrammarResult?>(null) }
+    var isLoadingGrammar by remember { mutableStateOf(false) }
+    var placementQuestions by remember { mutableStateOf<List<PlacementQuestion>>(emptyList()) }
+    var placementEval by remember { mutableStateOf<PlacementEvaluation?>(null) }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -424,6 +434,12 @@ private fun SpeakingFriendApp() {
             if (dailyLesson == null) loadDailyTopic()
         } else if (selectedTab == 2) {
             loadMissionsAndSaved()
+        } else if (selectedTab == 5 && cefrGrammarResult == null) {
+            scope.launch {
+                isLoadingGrammar = true
+                apiClient.fetchCefrGrammar(profile.cefrLevel).onSuccess { cefrGrammarResult = it }
+                isLoadingGrammar = false
+            }
         }
     }
 
@@ -677,7 +693,7 @@ private fun SpeakingFriendApp() {
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        "🔥 ${profile.streakDays}d • ⚡ ${profile.xp} XP • 📚 ${profile.completedBooksCount}/12",
+                        "🎓 ${profile.cefrLevel} • 🔥 ${profile.streakDays}d • ⚡ ${profile.xp} XP",
                         style = MaterialTheme.typography.bodySmall,
                         color = AccentAmber,
                     )
@@ -716,28 +732,29 @@ private fun SpeakingFriendApp() {
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Distinct Colored 5-Tab Pill Bar
-        Row(
+        // Distinct Colored Scrollable 6-Tab Pill Bar (incl. Busuu CEFR Grammar)
+        LazyRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             val tabItems = listOf(
                 Triple(3, "📚 សៀវភៅ", AccentCyan),
+                Triple(5, "📘 វេយ្យាករណ៍", AccentGold),
                 Triple(0, "💬 សន្ទនា", AccentBlue),
                 Triple(1, "📖 តេស្ត", AccentEmerald),
                 Triple(2, "🎯 ពាក្យ", AccentPurple),
                 Triple(4, "💼 បកប្រែ", AccentAmber),
             )
-            tabItems.forEach { (index, label, color) ->
+            items(tabItems, key = { it.first }) { (index, label, color) ->
                 val isSelected = selectedTab == index
                 Button(
                     onClick = { selectedTab = index },
-                    modifier = Modifier.weight(1f).height(40.dp),
+                    modifier = Modifier.height(38.dp),
                     shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isSelected) color else CardDark,
-                        contentColor = if (isSelected && (color == AccentAmber || color == AccentCyan)) Color.Black else if (isSelected) Color.White else TextMuted,
+                        contentColor = if (isSelected && (color == AccentAmber || color == AccentCyan || color == AccentGold)) Color.Black else if (isSelected) Color.White else TextMuted,
                     ),
                     border = BorderStroke(1.dp, if (isSelected) color else BorderSubtle),
                 ) {
@@ -881,6 +898,48 @@ private fun SpeakingFriendApp() {
         Spacer(modifier = Modifier.height(8.dp))
 
         when (selectedTab) {
+            5 -> {
+                CefrGrammarTabContent(
+                    profile = profile,
+                    grammarResult = cefrGrammarResult,
+                    isLoading = isLoadingGrammar,
+                    placementQuestions = placementQuestions,
+                    placementEval = placementEval,
+                    onSelectLevel = { lvl ->
+                        scope.launch {
+                            isLoadingGrammar = true
+                            apiClient.fetchCefrGrammar(lvl).onSuccess { cefrGrammarResult = it }
+                            isLoadingGrammar = false
+                        }
+                    },
+                    onStartPlacementTest = {
+                        scope.launch {
+                            apiClient.fetchPlacementTest().onSuccess { placementQuestions = it }
+                        }
+                    },
+                    onSubmitPlacementTest = { answers ->
+                        scope.launch {
+                            apiClient.submitPlacementTest(userId, answers)
+                                .onSuccess { res ->
+                                    placementEval = res.evaluation
+                                    profile = res.profile
+                                    statusBanner = "🎓 កម្រិត CEFR របស់បង៖ ${res.evaluation.cefrLevel}!"
+                                    apiClient.fetchCefrGrammar(res.evaluation.cefrLevel)
+                                        .onSuccess { cefrGrammarResult = it }
+                                }
+                                .onFailure { err -> errorBanner = err.message ?: "Unable to submit placement test." }
+                        }
+                    },
+                    onCompleteGrammar = { lessonId ->
+                        scope.launch {
+                            apiClient.completeGrammarLesson(userId, lessonId)
+                                .onSuccess { profile = it }
+                        }
+                    },
+                    onSpeak = { txt -> voiceController.speak(txt, "en-US", speechRate) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
             4 -> {
                 BusinessTranslatorTab(
                     inputText = bizInputText,

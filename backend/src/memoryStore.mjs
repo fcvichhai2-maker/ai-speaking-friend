@@ -24,6 +24,7 @@ function createDefaultProfile(userId, learningDirection = "km_to_en") {
     userId,
     learningDirection, // "km_to_en" | "en_to_km"
     level: "Absolute Beginner",
+    cefrLevel: "A1",
     levelIndex: 0,
     totalTurns: 0,
     streakDays: 0,
@@ -33,6 +34,7 @@ function createDefaultProfile(userId, learningDirection = "km_to_en") {
     todayTurns: 0,
     todayDate: "",
     completedLessonIds: [],
+    completedGrammarIds: [],
     lessonProgress: {}, // bookId -> { practicedLines: number[], completed: boolean, bestScore: number }
     wordReviews: {}, // wordId -> { wordId, english, khmer, ipa, pronunciationHint, exampleEn, box, intervalDays, nextReviewDate, lastScore, reviewCount, mastered }
     uploadedDocs: [], // [{ id, title, fileName, sentences: [{ index, text, bestScore, lastSpoken, missingWords }], uploadedAt }]
@@ -490,5 +492,37 @@ export class MemoryStore {
     profile.updatedAt = new Date().toISOString();
     await this.save();
     return profile.savedWords;
+  }
+
+  async setCefrLevel(userId, cefrLevel) {
+    const profile = await this.getOrCreateProfile(userId);
+    const clean = String(cefrLevel || "A1").toUpperCase();
+    profile.cefrLevel = ["A1", "A2", "B1", "B2"].includes(clean) ? clean : "A1";
+    const levelNameMap = {
+      A1: "Beginner (A1)",
+      A2: "Elementary (A2)",
+      B1: "Intermediate (B1)",
+      B2: "Upper-Intermediate (B2)",
+    };
+    profile.level = levelNameMap[profile.cefrLevel] || profile.level;
+    updateStreak(profile);
+    profile.updatedAt = new Date().toISOString();
+    await this.save();
+    return profile;
+  }
+
+  async recordGrammarCompletion(userId, lessonId) {
+    const profile = await this.getOrCreateProfile(userId);
+    if (!Array.isArray(profile.completedGrammarIds)) profile.completedGrammarIds = [];
+    const cleanId = String(lessonId || "").trim().slice(0, 64);
+    if (cleanId && !profile.completedGrammarIds.includes(cleanId)) {
+      profile.completedGrammarIds.push(cleanId);
+    }
+    updateStreak(profile);
+    profile.todayTurns = (Number(profile.todayTurns) || 0) + 1;
+    profile.xp = (Number(profile.xp) || 0) + 15;
+    profile.updatedAt = new Date().toISOString();
+    await this.save();
+    return profile;
   }
 }

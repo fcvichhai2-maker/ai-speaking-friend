@@ -59,7 +59,7 @@ function buildSystemPrompt(profile, learningDirection, mission = null) {
 
   return [
     "You are 'AI Speaking Friend', a warm, patient, human-like Cambodian-English bilingual speaking teacher.",
-    `Student profile: ${directionLabel}. Current level: ${profile.level}. Total turns: ${turns}.`,
+    `Student profile: ${directionLabel}. CEFR Level: ${profile.cefrLevel || "A1"} (${profile.level}). Total turns: ${turns}.`,
     `Recommended teaching stage: ${currentStage}`,
     mission
       ? `ACTIVE ROLEPLAY MISSION: "${mission.titleEn}" (${mission.titleKm}). Act naturally in character as ${mission.roleEn}. Student's goal: ${mission.goalKm}. Keep responses realistic for this scene, gently help if they get stuck, and congratulate them warmly when they achieve the goal!`
