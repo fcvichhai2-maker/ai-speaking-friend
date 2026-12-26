@@ -39,8 +39,8 @@ import {
 import { createTraceId, ERROR_CODES, mapErrorToCode } from "./errorCodes.mjs";
 
 const APP_RELEASE_INFO = {
-  latestVersionCode: 11,
-  latestVersionName: "2.4.1",
+  latestVersionCode: 12,
+  latestVersionName: "2.4.2",
   minSupportedVersionCode: 1,
   forceUpdate: false,
   downloadUrl:
@@ -48,7 +48,7 @@ const APP_RELEASE_INFO = {
     "https://github.com/fcvichhai2-maker/ai-speaking-friend/releases/download/latest/ai-speaking-friend-latest.apk",
   releasePageUrl: "https://github.com/fcvichhai2-maker/ai-speaking-friend/releases/latest",
   releaseNotesKm:
-    "v2.4.1 (Fixed Signing Key): ជួសជុលបញ្ហា App not installed ពេល Auto-Update! លុប app ចាស់ម្តងចុងក្រោយហើយដំឡើង v2.4.1 នេះ លើកក្រោយអាប់ដេតជាន់លើគ្នាបានរហូត!",
+    "v2.4.2 (New Premium App Icon! 🎨): ប្តូររូប Icon App ថ្មីស្អាតបែបទំនើប 3D + អាប់ដេតផ្ទាល់ក្នុង App តែម្តង លែងបាច់លុប app ចាស់ទៀតហើយ!",
 };
 
 function loadEnvFile(envPath = resolve(process.cwd(), ".env")) {

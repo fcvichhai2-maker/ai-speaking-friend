@@ -12,8 +12,8 @@ android {
         applicationId = "com.aispeakingfriend.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 11
-        versionName = "2.4.1"
+        versionCode = 12
+        versionName = "2.4.2"
 
         // Configure your deployed backend HTTPS URL via gradle property -PBACKEND_BASE_URL=...
         val backendUrl = (project.findProperty("BACKEND_BASE_URL") as String?)
