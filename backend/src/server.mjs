@@ -39,8 +39,8 @@ import {
 import { createTraceId, ERROR_CODES, mapErrorToCode } from "./errorCodes.mjs";
 
 const APP_RELEASE_INFO = {
-  latestVersionCode: 10,
-  latestVersionName: "2.4.0",
+  latestVersionCode: 11,
+  latestVersionName: "2.4.1",
   minSupportedVersionCode: 1,
   forceUpdate: false,
   downloadUrl:
@@ -48,7 +48,7 @@ const APP_RELEASE_INFO = {
     "https://github.com/fcvichhai2-maker/ai-speaking-friend/releases/download/latest/ai-speaking-friend-latest.apk",
   releasePageUrl: "https://github.com/fcvichhai2-maker/ai-speaking-friend/releases/latest",
   releaseNotesKm:
-    "v2.4.0 (1-Tap In-App Auto-Update!): ចុចអាប់ដេតផ្ទាល់ក្នុង App មានរបារ % (0-100%) ហើយលោត Install ស្វ័យប្រវត្តិ — លែងបាច់ដោនឡូតដៃទៀតហើយ! បូកបន្ថែម Busuu CEFR, 12 សៀវភៅ, 300 ពាក្យ + SRS!",
+    "v2.4.1 (Fixed Signing Key): ជួសជុលបញ្ហា App not installed ពេល Auto-Update! លុប app ចាស់ម្តងចុងក្រោយហើយដំឡើង v2.4.1 នេះ លើកក្រោយអាប់ដេតជាន់លើគ្នាបានរហូត!",
 };
 
 function loadEnvFile(envPath = resolve(process.cwd(), ".env")) {

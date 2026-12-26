@@ -12,8 +12,8 @@ android {
         applicationId = "com.aispeakingfriend.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 10
-        versionName = "2.4.0"
+        versionCode = 11
+        versionName = "2.4.1"
 
         // Configure your deployed backend HTTPS URL via gradle property -PBACKEND_BASE_URL=...
         val backendUrl = (project.findProperty("BACKEND_BASE_URL") as String?)
@@ -21,7 +21,20 @@ android {
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendUrl\"")
     }
 
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug-signing.p12")
+            storePassword = "android"
+            keyAlias = "aispeakingfriend"
+            keyPassword = "android"
+            storeType = "PKCS12"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
